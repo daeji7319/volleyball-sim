@@ -4882,6 +4882,14 @@ function recordIntlMatch(win, rows) {
   if (T.phase === 'final') { finishIntlTournament(win ? '금' : '은', rows); return; }
   if (T.phase === 'bronze') { finishIntlTournament(win ? '동' : '4위', rows); }
 }
+/* 대회 성적 표기 — VNL은 조별리그 대신 '예선'으로 부른다 */
+function intlPlaceLabel(placement, key) {
+  const map = {
+    '금': '금메달', '은': '은메달', '동': '동메달',
+    '4위': '4위', '조별리그 탈락': (key === 'VNL') ? '예선 탈락' : '조별리그 탈락'
+  };
+  return map[placement] || '본선 진출';
+}
 /* 대회 종료 — 메달·기록·병역특례 반영 */
 function finishIntlTournament(placement, rows) {
   const T = G.intlTour;
@@ -4889,7 +4897,7 @@ function finishIntlTournament(placement, rows) {
   const comp = INTL_COMPS[T.key] || INTL_COMPS.VNL;
   const medal = (placement === '금' || placement === '은' || placement === '동') ? placement : '';
   T.done = true; T.placement = placement; T.medal = medal;
-  const label = { '금': '금메달', '은': '은메달', '동': '동메달', '4위': '4위', '조별리그 탈락': '조별리그 탈락' }[placement] || '본선 진출';
+  const label = intlPlaceLabel(placement, T.key);
   if (medal) {
     addAward(comp.name + ' ' + label);
     if (medal === '금') G.trophy.intl++;
@@ -4934,7 +4942,7 @@ function advanceIntlFlow() {
 function intlResultHTML(s) {
   if (!s) return '<div class="evscreen"><div class="evhead"><h2>대회 <em>종료</em></h2></div><div id="intlbtn"></div></div>';
   const medal = s.medal;
-  const placeTxt = { '금': '금메달', '은': '은메달', '동': '동메달', '4위': '4위', '조별리그 탈락': '조별리그 탈락' }[s.placement] || '본선 진출';
+  const placeTxt = intlPlaceLabel(s.placement, s.key);
   const head = medal === '금' ? '🥇 금메달' : medal === '은' ? '🥈 은메달' : medal === '동' ? '🥉 동메달' : placeTxt;
   const rows = s.matches.map(m =>
     row(intlStageName(s.key, m.stage), (m.w ? '승 ' : '패 ') + m.my + '–' + m.opp + ' · ' + esc(m.name), m.w ? 'up' : 'down')
