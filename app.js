@@ -4492,7 +4492,7 @@ function draftHTML(ev) {
   const dr = draftResult(ev);
   const board = [];
   const names = [];
-  for (let i = 0; i < 5; i++) names.push(curNat().code === 'JP' ? jpName() : (curNat().code === 'KR' ? pick(SURNAME) + givenName() : foreignName()));
+  for (let i = 0; i < 5; i++) names.push(playerNameFor(curNat().code, curGender()));
   for (let no = 1; no <= 5; no++) {
     const isMe = dr.rank === no;
     const p = dr.picks[no - 1];
