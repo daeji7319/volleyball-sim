@@ -4044,7 +4044,11 @@ function draftResult(ev) {
   const band = T.bands.find(b => score >= b.min) || null;
   let res;
   if (!band) {
-    res = { rank: 0, round: 0, slot: 0, salary: 22000000, txt: '미지명', team: null, picks: picks };
+    res = {
+      rank: 0, round: 0, slot: 0, cur: T.cur,
+      salary: T.key === 'KR' ? 22000000 : T.bands[T.bands.length - 1].salary,
+      txt: '미지명', team: null, picks: picks
+    };
   } else {
     const rank = rnd(band.lo, band.hi);
     const p = picks[rank - 1] || picks[picks.length - 1];
