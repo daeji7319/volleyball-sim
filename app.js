@@ -636,6 +636,8 @@ const I18N_EN = {
   '결장 경기는 팀이 대신 칩니다.': 'the team plays those matches without you.',
   '은퇴': 'Retirement',
   '은퇴 권유': 'Retirement talk',
+  '방출 통보': 'Released by Club',
+  '현역 은퇴': 'Retire',
   '권유': 'talk',
   '구단이 현역 은퇴를 권유했습니다.': 'The club has asked you to retire.',
   '전성기 기량에서 크게 벗어났습니다.': 'You are far from your peak.',
@@ -3862,11 +3864,17 @@ function endOfYear() {
     }
   } else {
     const rr = retireReason();
+    const rel = !rr ? releaseReason(perf) : null;
     if (G.age >= 45) {
       // 만 45세 상한 — 등록 가능한 마지막 시즌을 마치고 은퇴
       pushPending({ type: 'retire', data: { note: '만 45세 · 선수 등록 상한에 도달해 현역에서 물러납니다.' } });
     } else if (rr) {
       pushPending({ type: 'retireOffer', data: rr });
+    } else if (rel) {
+      G.proYear++;
+      G.age++;
+      G.contractYears = 0;
+      pushPending({ type: 'release', data: rel });
     } else {
       G.proYear++;
       G.age++;
@@ -3963,22 +3971,31 @@ function agingText(a) {
   return (a.decline ? '급격한 노쇠화 — ' : '') + parts.join(' · ');
 }
 
-/* 34세 이상 + 기량 하락/저조한 활약이면 구단이 은퇴를 권유
-   V-리그·실업·해외 모두 stage==='pro'로 같은 흐름을 타므로 어느 경로에서든 동일하게 적용된다. */
+/* 나이가 아니라 종합 능력(오버롤) 기준으로 은퇴 권유 여부를 정한다.
+   V-리그·실업·해외 모두 stage==='pro'로 같은 흐름을 탄다. */
 function retireReason() {
-  if (G.stage !== 'pro') return null;
-  if (G.age < 34) return null;
+  if (G.stage !== 'pro' || G.proYear < 2) return null;
   const ov = overall();
   const peak = Math.max(G.career.peak || 0, ov);
   const drop = Math.round(peak - ov);
-  const teamLevel = (G.team && G.team.rating) || 70;
   const mk = reason => ({ reason: reason, drop: drop, ov: Math.round(ov), peak: Math.round(peak) });
-  if (ov <= 58) return mk('low');
-  if (G.age >= 40) return mk('age');            // 40세 이상은 매 시즌 구단이 현역 정리를 제안
-  if (drop >= 12) return mk('drop');
-  if (G.age >= 38 && drop >= 6) return mk('age');
-  if (G.age >= 36 && (G.lastPerf || 0) < 0.38) return mk('slump');
-  if (G.age >= 35 && ov + 3 < teamLevel && (G.lastPerf || 0) < 0.5) return mk('low');
+  if (ov <= 60) return mk('low');
+  if (drop >= 14 && ov <= 74) return mk('drop');
+  if (ov <= 66 && (G.lastPerf || 0) < 0.32 && G.proYear >= 3) return mk('slump');
+  return null;
+}
+
+/* 방출(전력 외 통보) — 구단 수준에 크게 못 미치거나 극심한 부진이면 방출된다 */
+function releaseReason(perf) {
+  if (G.stage !== 'pro' || isSemi() || G.proYear < 2) return null;
+  const ov = overall();
+  const teamLevel = (G.team && G.team.rating) || 70;
+  if (ov + 7 < teamLevel && perf < 0.36) {
+    return { reason: 'gap', team: G.team.name, ov: Math.round(ov), teamLevel: Math.round(teamLevel) };
+  }
+  if (perf < 0.20 && ov < 74) {
+    return { reason: 'slump', team: G.team.name, ov: Math.round(ov), teamLevel: Math.round(teamLevel) };
+  }
   return null;
 }
 
@@ -4447,7 +4464,7 @@ function veteranOffers() {
   const foreign = curNat().code !== 'KR';
   const out = [];
   if (!foreign) {
-    if (ov >= 66 && G.age <= 43 && perf >= 0.35) {
+    if (ov >= 64 && perf >= 0.30) {
       const pool = poolOf('pro').filter(t => t.name !== G.team.name).sort((a, b) => a.rating - b.rating);
       if (pool.length) {
         const team = pool[ov >= 74 ? Math.min(2, pool.length - 1) : 0];
@@ -6466,6 +6483,7 @@ function renderPending() {
   if (ev.type === 'intlResult') { app.innerHTML = intlResultHTML(ev.data && ev.data.summary); bindIntlResult(ev); return; }
   if (ev.type === 'intlResume') { app.innerHTML = intlResumeHTML(); bindIntlResume(ev); return; }
   if (ev.type === 'retireOffer') { app.innerHTML = retireOfferHTML(ev.data); bindRetireOffer(ev); return; }
+  if (ev.type === 'release') { app.innerHTML = releaseHTML(ev.data); bindRelease(ev); return; }
   if (ev.type === 'veteranOffer') { app.innerHTML = veteranOfferHTML(ev.data.offers); bindVeteranOffer(ev); return; }
   if (ev.type === 'retire') {
     const note = (ev.data && ev.data.note) || '';
@@ -7447,6 +7465,44 @@ function bindRetireOffer(ev) {
     pushPending({ type: 'veteranOffer', data: { offers: offers } });
     save();
     render();
+  };
+}
+
+function releaseHTML(d) {
+  d = d || {};
+  const ov = Math.round(overall());
+  const why = d.reason === 'gap'
+    ? '구단 전력 기준에 미치지 못해 전력 외 통보를 받았습니다.'
+    : '지난 시즌 극심한 부진으로 구단이 계약 해지를 결정했습니다.';
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">시즌 종료 · 전력 외 통보 · No. ' + jerseyNo() + '</div>' +
+    '<h2>방출 <em>통보</em></h2>' +
+    '<p>' + esc(d.team || (G.team && G.team.name) || '소속 구단') + '에서 방출되었습니다. ' + why + '</p></div>' +
+    '<div class="card">' +
+    row('현재 종합 능력', String(ov), 'down') +
+    row('지난 시즌 활약', Math.round((G.lastPerf || 0) * 100) + '점', 'down') +
+    '</div>' +
+    '<div class="stack" style="margin-top:16px">' +
+    '<button class="btn" id="seekwaiver">타 구단 영입 제안 찾기</button>' +
+    '<button class="btn ghost" id="retirewaiver">현역 은퇴</button>' +
+    '</div></div>';
+}
+
+function bindRelease(ev) {
+  $('#seekwaiver').onclick = () => {
+    G.pending.shift();
+    const offers = veteranOffers();
+    if (!offers.length) {
+      retireNow('방출 후 영입을 원하는 구단이 없어 현역에서 물러납니다.');
+      return;
+    }
+    pushPending({ type: 'veteranOffer', data: { offers: offers } });
+    save();
+    render();
+  };
+  $('#retirewaiver').onclick = () => {
+    G.pending.shift();
+    retireNow('방출 통보 후 현역에서 물러납니다.');
   };
 }
 
