@@ -297,6 +297,10 @@ body:not(.at-create) .topbar{justify-content:flex-end}
 .act:active{transform:scale(.975)}
 .act.primary{border-color:rgba(96,165,250,.5);background:linear-gradient(180deg,rgba(96,165,250,.16),rgba(96,165,250,.03)),#1b283c}
 .act.wide{grid-column:1 / -1}
+/* 포스트시즌 스킵 — 직접 플레이 옆에 놓되 한눈에 구분되는 보조 액션 */
+.act.skip{border-color:rgba(251,191,36,.34);background:linear-gradient(180deg,rgba(251,191,36,.10),rgba(251,191,36,.02)),#1b2434}
+.act.skip .ai{color:var(--amber)}
+.act.skip .at{color:#fde68a}
 .act .ai{width:26px;height:26px;margin-bottom:9px;color:var(--accent);opacity:.95}
 .act .at{font-family:'Black Han Sans',sans-serif;font-size:17px;letter-spacing:-.01em;line-height:1.25}
 .act .as{font-size:13.5px;color:var(--dim);margin-top:4px;line-height:1.5}

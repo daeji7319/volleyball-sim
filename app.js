@@ -2722,6 +2722,7 @@ function icon(name) {
     match: '<circle cx="12" cy="12" r="9"/><path d="M12 3c-3 3.7-3.4 10.6-.6 15.4M3.3 9.9c3.9-.5 8.4 1.4 10.6 5.1M20.7 9.9c-3.9-.6-8 1.2-10.1 4.9"/>',
     rest: '<path d="M3 18v-5.5A2.5 2.5 0 0 1 5.5 10h13A2.5 2.5 0 0 1 21 12.5V18"/><path d="M3 18h18M6.5 10V7.5A2.5 2.5 0 0 1 9 5h6a2.5 2.5 0 0 1 2.5 2.5V10"/>',
     trend: '<path d="M4 17V7M4 17h16"/><path d="M8 14v-3M12 14V8M16 14v-5M20 14V6"/>',
+    skip: '<path d="M4.5 6.5l6.5 5.5-6.5 5.5z"/><path d="M12 6.5l6.5 5.5-6.5 5.5z"/><path d="M19.5 6v12"/>',
     media: '<rect x="9" y="2.8" width="6" height="11" rx="3"/><path d="M5.2 11a6.8 6.8 0 0 0 13.6 0M12 17.8V21"/>'
   };
   return '<svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + paths[name] + '</svg>';
@@ -3003,6 +3004,9 @@ function hubHTML() {
         '<div class="at">치료 · 재활</div><div class="as">이번 경기는 결장 · 팀이 대신 경기를 치릅니다' +
         ((G.injuryOut || 0) > 1 ? ' · ' + ((G.injuryOut || 0) - 1) + '경기 더 결장' : ' · 다음 경기부터 복귀') + '</div></button>';
     }
+    actHTML += '<button class="act skip" data-act="postskip">' + icon('skip') +
+      '<div class="at">⏩ 포스트시즌 스킵</div><div class="as">' +
+      (sitOutNow() ? '부상 결장 중 · 팀이 대신 치릅니다' : '남은 ' + (po.rounds.length - po.idx) + '라운드 자동 진행 · 시즌 결산까지') + '</div></button>';
     actHTML += '<button class="act" data-act="leagueview">' + icon('trend') +
       '<div class="at">순위표 · 기록</div><div class="as">정규리그 ' + lg.rank + '위 · 개인 기록</div></button>';
   } else {
@@ -3266,10 +3270,32 @@ function onAction(act) {
   else if (act === 'media') openMedia();
   else if (act === 'league') runLeague();
   else if (act === 'post') startPostMatch();
+  else if (act === 'postskip') askPostSkip();
   else if (act === 'seasonend') endSeasonNow();
   else if (act === 'treat') doTreat();
   else if (act === 'trade') doTradeRequest();
   else if (act === 'leagueview') { UI.screen = 'league'; render(); }
+}
+
+/* 포스트시즌 스킵 확인 — 실수 탭을 막되 한 번의 확인으로 진행 */
+async function askPostSkip() {
+  if (UI.busy) return;
+  const po = G.season && G.season.po;
+  if (!po || !po.rounds || !po.rounds.length || po.done) return;
+  const r = poRound();
+  const left = po.rounds.length - po.idx;
+  /* 확인 시트가 열린 동안 다른 액션이 겹치지 않게 잠그고, 진행 전에 풀어 준다 */
+  UI.busy = true;
+  const ok = await confirmSheet({
+    title: '포스트시즌을 스킵할까요?',
+    sub: (r ? esc(r.name) + ' vs ' + esc(r.oppShort) + '부터 ' : '') + '남은 ' + left + '라운드를 자동으로 진행합니다.<br>' +
+      '경기 결과·개인 기록·성장·우승 여부가 모두 반영되고 시즌 결산으로 이어집니다.' +
+      (sitOutNow() ? '<br><b style="color:var(--danger)">부상 결장 중</b> — 결장 경기는 팀이 대신 칩니다.' : ''),
+    yes: '스킵 진행',
+    no: '직접 플레이'
+  });
+  UI.busy = false;
+  if (ok) runPostSkip();
 }
 
 /* 정규리그 36/12/8경기 자동 진행 */
@@ -3306,6 +3332,200 @@ function startPostMatch() {
     title: r.name + ' ' + (r.myW + r.oppW + 1) + '차전',
     post: true
   });
+}
+
+/* ------------------- 포스트시즌 스킵 (남은 경기 자동 진행) ------------------- */
+/* 스킵에서 쓰는 랠리 승률 — 실시간 중계의 rallyP와 같은 재료를 쓴다.
+   선수 종합 능력 62% + 팀 레이팅 38%, 피로·현지 적응을 반영한다. */
+function postRallyP(oppRating) {
+  const my = overall() * 0.62 + ((G.team && G.team.rating) || 70) * 0.38;
+  let p = 0.5 + (my - (Number(oppRating) || 70)) / 150;
+  p -= G.fatigue * 0.0011;
+  if (isOverseas() && G.adapt < 70) p -= (70 - G.adapt) * 0.0014;
+  if (G.stage === 'hs' || G.stage === 'pro') p += 0.005;
+  return clamp(p, 0.28, 0.74);
+}
+
+/* 승부처에서 고를 수 있는 가장 좋은 작전의 성공 확률 — 실시간 중계의 승부처와 같은 계산 */
+function bestTacticP() {
+  const list = TACTICS[G.pos] || TACTICS.OH;
+  let best = 0.5;
+  list.forEach(t => { const p = tacticProb(t); if (p > best) best = p; });
+  return best;
+}
+
+/* 스킵용 한 경기 — 실시간 중계와 같은 점 단위 확률로 세트를 끝까지 진행한다.
+   그래서 직접 플레이했을 때와 같은 난이도·같은 세트 스코어 분포가 나온다. */
+function simPostMatch(oppRating) {
+  const p = postRallyP(oppRating);
+  /* 실시간 랠리와 같은 압축 — 점수차가 과하게 벌어지지 않게 */
+  const q = clamp(0.5 + (p - 0.5) * 0.31, 0.38, 0.62);
+  let mySets = 0, oppSets = 0;
+  const lines = [];
+  let clutchDone = false;
+  for (let s = 0; s < 5 && mySets < 3 && oppSets < 3; s++) {
+    const tgt = s === 4 ? 15 : 25;
+    let a = 0, b = 0, guard = 0;
+    while (guard++ < 400) {
+      const matchPoint = (a >= tgt - 1 || b >= tgt - 1) && Math.abs(a - b) < 2;
+      if (matchPoint && (mySets >= 2 || oppSets >= 2) && !clutchDone) {
+        /* 결정적인 세트의 매치포인트 한 점 — 실시간 중계처럼 가장 좋은 작전을 고른 것으로 본다 */
+        clutchDone = true;
+        if (Math.random() < bestTacticP()) a++; else b++;
+      } else if (Math.random() < q) a++; else b++;
+      if (Math.max(a, b) >= tgt && Math.abs(a - b) >= 2) break;
+    }
+    lines.push([a, b]);
+    if (a > b) mySets++; else oppSets++;
+  }
+  return { mySets: mySets, oppSets: oppSets, lines: lines };
+}
+
+/* 스킵으로 치른 한 경기의 개인 기록·성장·피로·부상을 실제 경기와 같은 규칙으로 반영 */
+function skipMatchApply(win, oppRating) {
+  const line = myGameLine(win, oppRating);
+  const out = { line: line, gains: [], pop: 0, fat: 0, injured: 0 };
+  G.career.m++; G.season.m++;
+  if (win) { G.season.w++; G.career.w++; } else G.career.l++;
+  G.season.pts += line.pts; G.career.pts += line.pts;
+  ['rcv', 'rcvOk', 'rcvErr', 'dig', 'digTry'].forEach(k => {
+    const v = line[k] || 0;
+    G.season[k] = (G.season[k] || 0) + v;
+    G.career[k] = (G.career[k] || 0) + v;
+  });
+  ['setTry', 'setOk'].forEach(k => {
+    const v = line[k] || 0;
+    G.season[k] = (G.season[k] || 0) + v;
+    G.career[k] = (G.career[k] || 0) + v;
+  });
+  /* 포스트시즌 인기도 상승 — 실시간 경기와 같은 기준(실업은 낮게) */
+  const popBase = isSemi() ? 3 : 6;
+  const pop = Math.round(win ? popBase : popBase * 0.35);
+  if (pop > 0) { G.popularity = clamp(G.popularity + pop, 0, 100); out.pop = pop; }
+  /* 프로 승리 수당 — 실시간 경기와 같은 기준 */
+  if (G.stage === 'pro' && win) {
+    const bonus = Math.round(salaryKRW() * 0.012);
+    if (bonus > 0) G.assets += bonus;
+  }
+  const fatBefore = G.fatigue;
+  G.fatigue = clamp(G.fatigue + rnd(10, 16), 0, 100);
+  G.injuryRisk = clamp(G.injuryRisk + rnd(4, 9), 0, 100);
+  /* 경기 후 성장 — 승리하면 조금 더 큰 폭 */
+  const pool = POS[G.pos].keys.concat(['stamina', 'mental']);
+  const tier = growRoll();
+  const picked = [];
+  for (let i = 0; i < 3; i++) {
+    const k = pick(pool);
+    if (picked.indexOf(k) >= 0) continue;
+    picked.push(k);
+    if (G.stats[k] >= GROW_CAP) continue;
+    const dim = clamp(1 - (G.stats[k] - 70) / 55, 0.3, 1);
+    const add = growAdd(1, 3, tier, win ? 1.2 : 0.8, dim);
+    if (!add) continue;
+    G.stats[k] = clamp(G.stats[k] + add, 1, GROW_CAP);
+    const hit = out.gains.filter(x => x.k === k)[0];
+    if (hit) hit.add += add; else out.gains.push({ k: k, add: add });
+  }
+  /* 경기 중 부상 — 다음 경기부터 결장, 스킵은 그 경기들을 팀에 맡기고 계속 진행한다 */
+  if (G.injuryRisk > 62 && Math.random() < 0.28) {
+    const turns = rnd(1, 2);
+    G.injuryOut = turns;
+    G.sitGame = true;
+    G.fatigue = clamp(G.fatigue + 15, 0, 100);
+    G.injuryRisk = clamp(G.injuryRisk - 20, 0, 100);
+    out.injured = turns;
+  }
+  out.fat = Math.round(G.fatigue - fatBefore);
+  return out;
+}
+
+/* 남은 포스트시즌을 끝까지 자동 진행 — 라운드·시리즈·세트 스코어를 모아 결과 시트로 보여준다 */
+async function runPostSkip() {
+  if (UI.busy) return;
+  const po = G.season && G.season.po;
+  if (!po || !po.rounds || !po.rounds.length || po.done) return;
+  UI.busy = true;
+  const rounds = [];
+  const tot = { m: 0, w: 0, pts: 0, dig: 0, rcv: 0, rcvOk: 0, rcvErr: 0, digTry: 0, setOk: 0, setTry: 0, pop: 0, gains: [], injured: 0, missed: 0 };
+  let guard = 0;
+  while (!po.done && guard++ < 60) {
+    const r = poRound();
+    if (!r) break;
+    const rec = { name: r.name, opp: r.oppShort, games: [], win: false, myW: 0, oppW: 0, need: r.need };
+    while (!r.done && guard++ < 60) {
+      const out = sitOutNow();
+      let win, mySets, oppSets;
+      if (out) {
+        /* 결장 — 선수 없이 팀 전력만으로 치른다. 결장 경기를 하나 소화한다. */
+        const pWin = clamp(0.5 + (((G.team && G.team.rating) || 70) - (r.oppRating || 70)) * 0.012, 0.18, 0.82);
+        const sc = simMatchSets(pWin);
+        win = sc[0] > sc[1]; mySets = sc[0]; oppSets = sc[1];
+        tot.missed++;
+        if ((G.injuryOut || 0) > 0) G.injuryOut = Math.max(0, G.injuryOut - 1);
+        G.sitGame = (G.injuryOut || 0) > 0;
+      } else {
+        const sc = simPostMatch(r.oppRating);
+        win = sc.mySets > sc.oppSets; mySets = sc.mySets; oppSets = sc.oppSets;
+        const e = skipMatchApply(win, r.oppRating);
+        tot.m++; if (win) tot.w++;
+        tot.pts += e.line.pts; tot.dig += e.line.dig || 0;
+        tot.rcv += e.line.rcv || 0; tot.rcvOk += e.line.rcvOk || 0; tot.rcvErr += e.line.rcvErr || 0;
+        tot.digTry += e.line.digTry || 0; tot.setOk += e.line.setOk || 0; tot.setTry += e.line.setTry || 0;
+        tot.pop += e.pop;
+        if (e.injured) tot.injured++;
+        e.gains.forEach(g => {
+          const hit = tot.gains.filter(x => x.k === g.k)[0];
+          if (hit) hit.add += g.add; else tot.gains.push({ k: g.k, add: g.add });
+        });
+      }
+      const info = recordPostGame(win, mySets, oppSets);
+      rec.games.push({ my: mySets, opp: oppSets, w: win, out: out });
+      rec.myW = r.myW; rec.oppW = r.oppW; rec.win = r.myW >= r.need;
+      if (!info || r.done) break;
+    }
+    rounds.push(rec);
+    if (po.done) break;
+  }
+  save();
+
+  /* 결과 시트 — 라운드별 시리즈 전적과 세트 스코어, 개인 기록·성장 요약 */
+  let rows = '';
+  rounds.forEach(rd => {
+    rows += row(esc(rd.name) + ' <span style="color:var(--faint)">vs ' + esc(rd.opp) + '</span>',
+      (rd.win ? '승리' : '패배') + ' ' + rd.myW + ' : ' + rd.oppW + (rd.need === 1 ? ' (단판)' : ' (' + rd.need + '선승제)'),
+      rd.win ? 'up' : 'down');
+    const gtxt = rd.games.map(g => (g.out ? '결장' : g.my + ':' + g.opp)).join('  ');
+    if (gtxt) rows += '<div class="rrow wrap"><span class="rk">세트 스코어</span><span class="rv">' + gtxt + '</span></div>';
+  });
+  if (!rounds.length) rows += row('진행', '남은 경기가 없습니다', '');
+  rows += row('경기', tot.m + '경기 ' + tot.w + '승 ' + (tot.m - tot.w) + '패', '');
+  if (G.pos === 'L') {
+    const eff = tot.rcv ? Math.round(((tot.rcvOk - tot.rcvErr) / tot.rcv) * 1000) / 10 : 0;
+    const dp = tot.digTry ? Math.round(tot.dig / tot.digTry * 1000) / 10 : 0;
+    if (tot.m) rows += row('수비 기록', '리시브 효율 ' + eff + '% · 디그 ' + tot.dig + '개 · 디그 성공률 ' + dp + '%', '');
+  } else if (G.pos === 'S') {
+    if (tot.m) rows += row('세트 기록', '세트 성공 ' + tot.setOk + '개 · 성공률 ' + (tot.setTry ? Math.round(tot.setOk / tot.setTry * 1000) / 10 : 0) + '% · 득점 ' + tot.pts + '점', '');
+  } else if (tot.m) {
+    rows += row('득점', tot.pts + '점 · 경기당 ' + (Math.round(tot.pts / tot.m * 10) / 10), 'up');
+  }
+  if (tot.pop) rows += row('팬 인기도', '+' + tot.pop, 'up');
+  if (tot.gains.length) rows += '<div class="rrow wrap"><span class="rk">성장</span><span class="rv up">' + tot.gains.map(g => STATS.find(s => s.k === g.k).n + ' +' + g.add).join(' · ') + '</span></div>';
+  if (tot.missed) rows += row('부상 결장', tot.missed + '경기 · 팀이 대신 치렀습니다', 'down');
+  if (tot.injured) rows += row('부상 발생', '이번 포스트시즌 중 ' + tot.injured + '회', 'down');
+  if (po.champion) rows += row('포스트시즌', '🏆 우승', 'gold');
+  else if (po.eliminated) rows += row('포스트시즌', '탈락', 'down');
+
+  UI.busy = false;
+  await showResultSheet({
+    title: po.champion ? '🏆 포스트시즌 우승!' : po.eliminated ? '포스트시즌 종료' : '포스트시즌 진행 완료',
+    sub: '남은 포스트시즌을 자동으로 치렀습니다.' +
+      (tot.missed ? ' 부상 결장 ' + tot.missed + '경기는 팀이 대신 치렀습니다.' : '') +
+      (po.champion ? ' 시즌 우승을 확정했습니다.' : po.eliminated ? ' 다음 시즌을 준비합니다.' : ''),
+    rows: rows,
+    btn: po.done ? '시즌 결산' : '계속'
+  });
+  if (po.done) endSeasonNow();
+  else { save(); UI.screen = 'hub'; render(); }
 }
 
 /* --------------------------------- actions -------------------------------- */
