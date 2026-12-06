@@ -1816,8 +1816,8 @@ const GROW_CAP = 100;
 /* 확률형 성장 밴드 — 훈련·경기·시즌 성장에 공통으로 적용된다.
    기본 성장 위에 확률로 대성공·한계 돌파가 터져 체감 성장이 빨라진다. */
 const GROW_TIERS = [
-  { id: 'awaken', label: '한계 돌파', emoji: '🔥', p: 0.14, mult: 2.8, minAdd: 6, cls: 'awaken' },
-  { id: 'great', label: '대성공', emoji: '✨', p: 0.38, mult: 1.9, minAdd: 4, cls: 'gold' },
+  { id: 'awaken', label: '한계 돌파', emoji: '🔥', p: 0.025, mult: 1.7, minAdd: 3, cls: 'awaken' },
+  { id: 'great', label: '대성공', emoji: '✨', p: 0.11, mult: 1.35, minAdd: 2, cls: 'gold' },
   { id: 'normal', label: '', emoji: '', p: 0, mult: 1, minAdd: 0, cls: '' }
 ];
 
@@ -1839,9 +1839,9 @@ function growRoll(luck) {
 function growAdd(baseLo, baseHi, tier, eff, dim) {
   const age = G ? (G.age || 18) : 18;
   if (age >= 38) return 0;
-  const ageMult = age >= 35 ? 0.5 : 1.35;
+  const ageMult = age >= 36 ? 0.15 : age >= 33 ? 0.32 : age >= 30 ? 0.6 : 1;
   const ov = G ? overall() : 50;
-  const ovMult = ov >= 96 ? 0.6 : 1.25;
+  const ovMult = ov >= 92 ? 0.22 : ov >= 86 ? 0.42 : ov >= 80 ? 0.68 : 1;
   let raw = rnd(baseLo, baseHi) * (tier ? tier.mult : 1);
   if (tier && tier.minAdd) raw = Math.max(raw, tier.minAdd);
   const add = Math.round(raw * (eff == null ? 1 : eff) * (dim == null ? 1 : dim) * ageMult * ovMult);
