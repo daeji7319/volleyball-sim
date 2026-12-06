@@ -2342,11 +2342,11 @@ function renderClutch(list, resolve) {
         '</button>';
     }).join('') + '</div>' +
     '</div>';
-  document.body.appendChild(el);
-  /* 승부처 모달이 열린 동안은 빨리감기 버튼을 숨긴다 */
+  /* 승부처 모달이 열린 동안은 빨리감기 버튼을 숨긴다 (backdrop-filter가 쓰이므로 오버레이를 붙이기 전에) */
   const sk = $('#skip');
   const skDisplay = sk ? sk.style.display : '';
   if (sk) sk.style.display = 'none';
+  document.body.appendChild(el);
   $$('.tact', el).forEach(b => {
     b.onclick = () => {
       const c = list[+b.dataset.i];
