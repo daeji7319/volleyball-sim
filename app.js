@@ -4108,7 +4108,6 @@ function retireHTML() {
     '<div class="tsub">No. ' + jerseyNo() + ' · ' + POS[G.pos].code + ' · ' + POS[G.pos].name + ' · ' + (G.hand === 'L' ? '왼손' : '오른손') + '</div>' +
     '<div class="teamflow" style="margin-top:10px">' + esc(teamFlow()) + '</div></div>' +
     '<div class="tb">' +
-    row('등번호', 'No. ' + jerseyNo()) +
     row('은퇴 나이', '만 ' + G.age + '세') +
     row('통산 경기', c.m + '경기 ' + c.w + '승 ' + c.l + '패') +
     row('승률', (winRate() * 100).toFixed(1) + '%', 'up') +
