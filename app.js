@@ -5708,14 +5708,28 @@ function doTreat() {
 const SHOP_ITEMS = [
   { id: 'shoes', cat: '장비 · 코치', name: '카본 배구화', cost: 3000000, once: true, desc: '체력 +2 · 팬 인기도 +2',
     apply: () => { G.stats.stamina = clamp(G.stats.stamina + 2, 1, GROW_CAP); G.popularity = clamp(G.popularity + 2, 0, 100); } },
+  { id: 'sig_shoes', cat: '장비 · 코치', name: '커스텀 시그니처 배구화', cost: 8000000, once: true, desc: '주 스탯 +2 · 팬 인기도 +4',
+    apply: () => { const k = POS[G.pos].keys[0]; G.stats[k] = clamp(G.stats[k] + 2, 1, GROW_CAP); G.popularity = clamp(G.popularity + 4, 0, 100); } },
   { id: 'guard', cat: '장비 · 코치', name: '프로 보호대 세트', cost: 5000000, once: true, desc: '리시브 +2 · 부상 위험 −10',
     apply: () => { G.stats.receive = clamp(G.stats.receive + 2, 1, GROW_CAP); G.injuryRisk = clamp(G.injuryRisk - 10, 0, 100); } },
+  { id: 'sleeve', cat: '장비 · 코치', name: '맞춤 리커버리 슬리브', cost: 7000000, once: true, desc: '피로 −15 · 부상 위험 −12',
+    apply: () => { G.fatigue = clamp(G.fatigue - 15, 0, 100); G.injuryRisk = clamp(G.injuryRisk - 12, 0, 100); } },
+  { id: 'cryo', cat: '장비 · 코치', name: '가정용 크라이오 케어기', cost: 45000000, once: true, desc: '체력 +2 · 피로 −25 · 부상 위험 −15',
+    apply: () => { G.stats.stamina = clamp(G.stats.stamina + 2, 1, GROW_CAP); G.fatigue = clamp(G.fatigue - 25, 0, 100); G.injuryRisk = clamp(G.injuryRisk - 15, 0, 100); } },
   { id: 'trainer', cat: '장비 · 코치', name: '개인 피지컬 코치', cost: 25000000, once: true, desc: '체력 +3 · 멘탈 +2 · 피로 −15',
     apply: () => { G.stats.stamina = clamp(G.stats.stamina + 3, 1, GROW_CAP); G.stats.mental = clamp(G.stats.mental + 2, 1, GROW_CAP); G.fatigue = clamp(G.fatigue - 15, 0, 100); } },
+  { id: 'nutri', cat: '장비 · 코치', name: '전담 스포츠 영양사', cost: 18000000, once: true, desc: '체력 +2 · 피로 −12 · 부상 위험 −8',
+    apply: () => { G.stats.stamina = clamp(G.stats.stamina + 2, 1, GROW_CAP); G.fatigue = clamp(G.fatigue - 12, 0, 100); G.injuryRisk = clamp(G.injuryRisk - 8, 0, 100); } },
+  { id: 'psych', cat: '장비 · 코치', name: '멘탈 퍼포먼스 코치', cost: 22000000, once: true, desc: '멘탈 +4 · 팬 인기도 +3',
+    apply: () => { G.stats.mental = clamp(G.stats.mental + 4, 1, GROW_CAP); G.popularity = clamp(G.popularity + 3, 0, 100); } },
   { id: 'video', cat: '장비 · 코치', name: '전담 전력분석 코치', cost: 40000000, once: true, desc: '주 포지션 핵심 스탯 +3 · 멘탈 +3',
     apply: () => { const k = POS[G.pos].keys[0]; G.stats[k] = clamp(G.stats[k] + 3, 1, GROW_CAP); G.stats.mental = clamp(G.stats.mental + 3, 1, GROW_CAP); } },
+  { id: 'suv', cat: '집 · 차 · 자산', name: '프리미엄 전기 SUV', cost: 75000000, once: true, desc: '팬 인기도 +7 · 피로 −8',
+    apply: () => { G.popularity = clamp(G.popularity + 7, 0, 100); G.fatigue = clamp(G.fatigue - 8, 0, 100); } },
   { id: 'car', cat: '집 · 차 · 자산', name: '스포츠 세단', cost: 60000000, once: true, desc: '팬 인기도 +6 · 멘탈 +2',
     apply: () => { G.popularity = clamp(G.popularity + 6, 0, 100); G.stats.mental = clamp(G.stats.mental + 2, 1, GROW_CAP); } },
+  { id: 'villa', cat: '집 · 차 · 자산', name: '청담 고급 빌라', cost: 450000000, once: true, desc: '팬 인기도 +10 · 멘탈 +3',
+    apply: () => { G.popularity = clamp(G.popularity + 10, 0, 100); G.stats.mental = clamp(G.stats.mental + 3, 1, GROW_CAP); } },
   { id: 'apt', cat: '집 · 차 · 자산', name: '한강뷰 아파트', cost: 800000000, once: true, desc: '팬 인기도 +14 · 멘탈 +4 · 체력 +2',
     apply: () => { G.popularity = clamp(G.popularity + 14, 0, 100); G.stats.mental = clamp(G.stats.mental + 4, 1, GROW_CAP); G.stats.stamina = clamp(G.stats.stamina + 2, 1, GROW_CAP); } },
   { id: 'pent', cat: '집 · 차 · 자산', name: '펜트하우스', cost: 2500000000, once: true, desc: '팬 인기도 +25 · 멘탈 +6',
@@ -5724,16 +5738,37 @@ const SHOP_ITEMS = [
     apply: () => { G.popularity = clamp(G.popularity + 8, 0, 100); G.stats.mental = clamp(G.stats.mental + 3, 1, GROW_CAP); } },
   { id: 'fan_meet', cat: '기부 · 팬미팅', name: '단독 팬미팅 개최', cost: 15000000, once: false, desc: '팬 인기도 +12',
     apply: () => { G.popularity = clamp(G.popularity + 12, 0, 100); } },
+  { id: 'charity', cat: '기부 · 팬미팅', name: '자선 애장품 경매', cost: 12000000, once: false, desc: '팬 인기도 +10 · 멘탈 +2',
+    apply: () => { G.popularity = clamp(G.popularity + 10, 0, 100); G.stats.mental = clamp(G.stats.mental + 2, 1, GROW_CAP); } },
   { id: 'youth_camp', cat: '기부 · 팬미팅', name: '유소년 배구 캠프', cost: 30000000, once: false, desc: '팬 인기도 +18 · 멘탈 +4',
     apply: () => { G.popularity = clamp(G.popularity + 18, 0, 100); G.stats.mental = clamp(G.stats.mental + 4, 1, GROW_CAP); } }
 ];
+
+/* 매 시즌 새로운 상품이 섞여 나오도록 시즌 연도 기준으로 8개 품목을 골라 보여 준다 */
+function seasonShopItems() {
+  const owned = G.owned || [];
+  const yr = seasonYear();
+  const availOnce = SHOP_ITEMS.filter(it => it.once && owned.indexOf(it.id) < 0);
+  const repeat = SHOP_ITEMS.filter(it => !it.once);
+  const pickRot = (arr, count, salt) => {
+    if (arr.length <= count) return arr.slice();
+    const out = [];
+    const start = (yr * 3 + salt) % arr.length;
+    for (let i = 0; i < count; i++) out.push(arr[(start + i * 2) % arr.length]);
+    return out;
+  };
+  const picked = pickRot(availOnce, 5, 1).concat(pickRot(repeat, 3, 2));
+  const seen = {};
+  return picked.filter(it => { if (seen[it.id]) return false; seen[it.id] = true; return true; });
+}
 
 function openShop() {
   if (!G.owned) G.owned = [];
   const el = document.createElement('div');
   el.className = 'sheet-wrap';
   const renderList = () => {
-    const body = SHOP_ITEMS.map(it => {
+    const items = seasonShopItems();
+    const body = items.map(it => {
       const owned = it.once && G.owned.indexOf(it.id) >= 0;
       const afford = G.assets >= it.cost;
       const dis = owned || !afford;
@@ -5746,7 +5781,7 @@ function openShop() {
       '<div class="sheet">' +
       '<div class="grab"></div>' +
       '<div class="sh-title">자산 상점</div>' +
-      '<div class="sh-sub">보유 자산: <b>' + wonText(G.assets) + '</b> · 장비, 코치, 부동산, 기부로 커리어를 키우세요.</div>' +
+      '<div class="sh-sub">보유 자산: <b>' + wonText(G.assets) + '</b> · ' + seasonYear() + ' 시즌 입고 상품 (매 시즌 새 상품으로 바뀝니다)</div>' +
       '<div class="sh-body"><div class="actions" style="grid-template-columns:1fr;margin-top:4px;max-height:52vh;overflow-y:auto">' + body + '</div>' +
       '<button class="btn ghost" id="sh-c" style="margin-top:12px">닫기</button></div>' +
       '</div>';
