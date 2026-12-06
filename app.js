@@ -813,6 +813,14 @@ const I18N_EN = {
   '1위 결정전 진행': 'Play the first-place decider',
   '결승 진행': 'Play the final',
   '로그인이 만료됐어요. 다시 로그인해 주세요.': 'Your session expired. Please sign in again.',
+  '고교 리그전': 'HS league',
+  'U-리그 정규리그': 'U-League',
+  'U-리그 챔피언전': 'U-League final',
+  'V-리그 정규리그': 'V-League',
+  'V-리그 포스트시즌': 'V-League playoffs',
+  '국제 클럽대회': 'Continental cup',
+  '국가대표 국제대회': 'International',
+  '유스 리그전': 'Youth league',
 };
 const I18N_EN_NUM = {
   '누적 #': 'Total #',
