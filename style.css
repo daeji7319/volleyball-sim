@@ -471,6 +471,9 @@ body:not(.at-create) .topbar{justify-content:flex-end}
 
 /* ---------- MATCH ---------- */
 .mtop{display:flex;align-items:center;gap:8px;padding:12px 2px 12px;border-bottom:1px solid var(--line)}
+.mtop .live{flex-shrink:0}
+.mtop .skipbtn{flex-shrink:0}
+.mtop .mk span.nat{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
 .mtop .mk{flex:1;min-width:0}
 .mtop .mk b{display:block;font-size:14px;letter-spacing:.01em;color:var(--ink);font-weight:700;line-height:1.3}
 .mtop .mk span{display:block;font-size:12.5px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

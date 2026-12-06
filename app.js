@@ -239,8 +239,8 @@ const LEAGUES = {
   JPN: {
     key: 'JPN', name: 'SV.리그', nameF: 'SV.리그 여자부', country: '일본', cur: 'JPY', sym: '¥', rate: 9.2, flag: '🇯🇵',
     cup: 'AVC 챔피언스리그', cupF: 'AVC 챔피언스리그 여자부', sal: [80000000, 160000000],
-    cupOpp: { name: '풀라드 시르잔', short: '풀라드', rating: 84 },
-    cupOppF: { name: '톈진 보하이은행', short: '톈진', rating: 85 },
+    cupOpp: { name: '풀라드 시르잔', short: '풀라드', rating: 84, code: 'IR' },
+    cupOppF: { name: '톈진 보하이은행', short: '톈진', rating: 85, code: 'CN' },
     /* 2025-26 SV.리그 남자부 10개 구단 */
     teams: [
       { name: '산토리 선버즈 오사카', short: '산토리', rating: 84 },
@@ -362,13 +362,13 @@ function leagueNameOf(L, gender) {
 /* 선수 생성 때 고르는 국적. home 은 그 국적 선수가 처음 프로에 뛰어드는 리그 키다.
    미국·브라질은 게임 안에 자국 프로 리그를 두지 않고, 유스 무대를 거쳐 해외 오퍼로 데뷔한다. */
 const NATIONS = {
-  KR: { code: 'KR', name: '대한민국', flag: '🇰🇷', home: 'KR' },
-  JP: { code: 'JP', name: '일본', flag: '🇯🇵', home: 'JPN' },
-  IT: { code: 'IT', name: '이탈리아', flag: '🇮🇹', home: 'ITA' },
-  PL: { code: 'PL', name: '폴란드', flag: '🇵🇱', home: 'POL' },
-  TR: { code: 'TR', name: '튀르키예', flag: '🇹🇷', home: 'TUR' },
-  US: { code: 'US', name: '미국', flag: '🇺🇸', home: null },
-  BR: { code: 'BR', name: '브라질', flag: '🇧🇷', home: null }
+  KR: { code: 'KR', name: '대한민국', flag: '🇰🇷', home: 'KR', conf: 'ASIA' },
+  JP: { code: 'JP', name: '일본', flag: '🇯🇵', home: 'JPN', conf: 'ASIA' },
+  IT: { code: 'IT', name: '이탈리아', flag: '🇮🇹', home: 'ITA', conf: 'EU' },
+  PL: { code: 'PL', name: '폴란드', flag: '🇵🇱', home: 'POL', conf: 'EU' },
+  TR: { code: 'TR', name: '튀르키예', flag: '🇹🇷', home: 'TUR', conf: 'EU' },
+  US: { code: 'US', name: '미국', flag: '🇺🇸', home: null, conf: 'NA' },
+  BR: { code: 'BR', name: '브라질', flag: '🇧🇷', home: null, conf: 'SA' }
 };
 const NAT_ORDER = ['KR', 'JP', 'IT', 'PL', 'TR', 'US', 'BR'];
 function natInfo(code) { return NATIONS[code] || NATIONS.KR; }
@@ -462,22 +462,136 @@ const NAT_LEAGUE = {
   BR: { hs: '브라질 유스 리그', hsF: '브라질 유스 리그 여자부', hsCup: '유스 챔피언십' }
 };
 
-const INTL_OPP = [
-  { name: '일본 대표팀', short: '일본', rating: 84 },
-  { name: '폴란드 대표팀', short: '폴란드', rating: 88 },
-  { name: '이탈리아 대표팀', short: '이탈리아', rating: 86 },
-  { name: '브라질 대표팀', short: '브라질', rating: 89 },
-  { name: '프랑스 대표팀', short: '프랑스', rating: 83 }
+/* ------------------------- 국가대항전 상대 국가 ---------------------------- */
+/* 실제 배구 강국 — 대륙(conf)별로 묶어 대륙 선수권·아시안게임·올림픽 상대를 고른다.
+   nt = 남자 대표팀 전력, ntF = 여자 대표팀 전력 (없으면 nt 사용) */
+const INTL_NATIONS = [
+  { code: 'KR', name: '대한민국', flag: '🇰🇷', conf: 'ASIA', nt: 78, ntF: 75 },
+  { code: 'JP', name: '일본', flag: '🇯🇵', conf: 'ASIA', nt: 84, ntF: 82 },
+  { code: 'CN', name: '중국', flag: '🇨🇳', conf: 'ASIA', nt: 82, ntF: 85 },
+  { code: 'IR', name: '이란', flag: '🇮🇷', conf: 'ASIA', nt: 86, ntF: 68 },
+  { code: 'QA', name: '카타르', flag: '🇶🇦', conf: 'ASIA', nt: 75, ntF: 64 },
+  { code: 'AU', name: '호주', flag: '🇦🇺', conf: 'ASIA', nt: 72, ntF: 70 },
+  { code: 'TH', name: '태국', flag: '🇹🇭', conf: 'ASIA', nt: 67, ntF: 72 },
+  { code: 'TW', name: '대만', flag: '🇹🇼', conf: 'ASIA', nt: 66, ntF: 65 },
+  { code: 'IN', name: '인도', flag: '🇮🇳', conf: 'ASIA', nt: 62, ntF: 60 },
+  { code: 'KZ', name: '카자흐스탄', flag: '🇰🇿', conf: 'ASIA', nt: 63, ntF: 61 },
+  { code: 'PL', name: '폴란드', flag: '🇵🇱', conf: 'EU', nt: 90, ntF: 84 },
+  { code: 'IT', name: '이탈리아', flag: '🇮🇹', conf: 'EU', nt: 89, ntF: 88 },
+  { code: 'FR', name: '프랑스', flag: '🇫🇷', conf: 'EU', nt: 88, ntF: 82 },
+  { code: 'RS', name: '세르비아', flag: '🇷🇸', conf: 'EU', nt: 86, ntF: 87 },
+  { code: 'SI', name: '슬로베니아', flag: '🇸🇮', conf: 'EU', nt: 85, ntF: 76 },
+  { code: 'TR', name: '튀르키예', flag: '🇹🇷', conf: 'EU', nt: 82, ntF: 88 },
+  { code: 'DE', name: '독일', flag: '🇩🇪', conf: 'EU', nt: 82, ntF: 80 },
+  { code: 'NL', name: '네덜란드', flag: '🇳🇱', conf: 'EU', nt: 80, ntF: 78 },
+  { code: 'BE', name: '벨기에', flag: '🇧🇪', conf: 'EU', nt: 79, ntF: 72 },
+  { code: 'BG', name: '불가리아', flag: '🇧🇬', conf: 'EU', nt: 78, ntF: 74 },
+  { code: 'CZ', name: '체코', flag: '🇨🇿', conf: 'EU', nt: 76, ntF: 70 },
+  { code: 'UA', name: '우크라이나', flag: '🇺🇦', conf: 'EU', nt: 74, ntF: 68 },
+  { code: 'BR', name: '브라질', flag: '🇧🇷', conf: 'SA', nt: 90, ntF: 89 },
+  { code: 'AR', name: '아르헨티나', flag: '🇦🇷', conf: 'SA', nt: 86, ntF: 78 },
+  { code: 'CL', name: '칠레', flag: '🇨🇱', conf: 'SA', nt: 73, ntF: 70 },
+  { code: 'CO', name: '콜롬비아', flag: '🇨🇴', conf: 'SA', nt: 71, ntF: 72 },
+  { code: 'PE', name: '페루', flag: '🇵🇪', conf: 'SA', nt: 66, ntF: 68 },
+  { code: 'VE', name: '베네수엘라', flag: '🇻🇪', conf: 'SA', nt: 64, ntF: 63 },
+  { code: 'US', name: '미국', flag: '🇺🇸', conf: 'NA', nt: 89, ntF: 89 },
+  { code: 'CA', name: '캐나다', flag: '🇨🇦', conf: 'NA', nt: 84, ntF: 76 },
+  { code: 'CU', name: '쿠바', flag: '🇨🇺', conf: 'NA', nt: 80, ntF: 74 },
+  { code: 'MX', name: '멕시코', flag: '🇲🇽', conf: 'NA', nt: 72, ntF: 68 },
+  { code: 'DO', name: '도미니카공화국', flag: '🇩🇴', conf: 'NA', nt: 71, ntF: 82 },
+  { code: 'PR', name: '푸에르토리코', flag: '🇵🇷', conf: 'NA', nt: 70, ntF: 72 },
+  { code: 'EG', name: '이집트', flag: '🇪🇬', conf: 'AF', nt: 75, ntF: 68 },
+  { code: 'TN', name: '튀니지', flag: '🇹🇳', conf: 'AF', nt: 73, ntF: 64 },
+  { code: 'CM', name: '카메룬', flag: '🇨🇲', conf: 'AF', nt: 66, ntF: 64 },
+  { code: 'KE', name: '케냐', flag: '🇰🇪', conf: 'AF', nt: 62, ntF: 70 }
 ];
+function intlNation(code) {
+  for (let i = 0; i < INTL_NATIONS.length; i++) if (INTL_NATIONS[i].code === code) return INTL_NATIONS[i];
+  return INTL_NATIONS[0];
+}
+/* 대표팀 전력 — 성별에 맞는 값을 돌려준다 */
+function nationalRating(code, gender) {
+  const n = intlNation(code);
+  return ((gender === 'F' && n.ntF) ? n.ntF : n.nt) || 74;
+}
+/* 상대 대표팀 풀 — scope 는 'WORLD' 또는 대륙 코드, 내 국적은 뺀다 */
+function intlPool(scope, excludeCode) {
+  const own = excludeCode != null ? excludeCode : (function () { try { return curNat().code; } catch (e) { return 'KR'; } })();
+  return INTL_NATIONS
+    .filter(n => n.code !== own && (!scope || scope === 'WORLD' || n.conf === scope))
+    .map(n => ({ name: n.name, short: n.name, code: n.code, flag: n.flag, conf: n.conf, rating: n.nt, ratingF: n.ntF }));
+}
 
-const INTL_OPP_F = [
-  { name: '일본 대표팀', short: '일본', rating: 85 },
-  { name: '브라질 대표팀', short: '브라질', rating: 89 },
-  { name: '미국 대표팀', short: '미국', rating: 87 },
-  { name: '이탈리아 대표팀', short: '이탈리아', rating: 86 },
-  { name: '중국 대표팀', short: '중국', rating: 84 },
-  { name: '튀르키예 대표팀', short: '튀르키예', rating: 86 }
-];
+/* --------------------------- 현실 국제대회 --------------------------------- */
+/* VNL(매년) · 세계선수권(홀수 해 2년 주기) · 대륙 선수권(2년 주기) ·
+   아시안게임(4년 주기, 아시아) · 하계 올림픽(4년 주기, 전 국적) */
+const INTL_COMPS = {
+  VNL: {
+    key: 'VNL', name: '발리볼 네이션스 리그', short: 'VNL', scope: 'WORLD', cycle: 'year',
+    stageNames: { group: '예선', sf: '파이널 4강', final: '파이널 결승', bronze: '3·4위전' }
+  },
+  OG: {
+    key: 'OG', name: '하계 올림픽', short: '올림픽', scope: 'WORLD', cycle: '4-0',
+    stageNames: { group: '조별리그', sf: '준결승', final: '결승', bronze: '동메달 결정전' }
+  },
+  AG: {
+    key: 'AG', name: '아시안게임', short: '아시안게임', scope: 'ASIA', cycle: '4-2',
+    stageNames: { group: '조별리그', sf: '준결승', final: '결승', bronze: '동메달 결정전' }
+  },
+  ACH: {
+    key: 'ACH', name: '아시아 배구 선수권', short: '아시아선수권', scope: 'ASIA', cycle: 'odd',
+    stageNames: { group: '조별리그', sf: '준결승', final: '결승', bronze: '3·4위전' }
+  },
+  ECH: {
+    key: 'ECH', name: '유럽 배구 선수권', short: '유럽선수권', scope: 'EU', cycle: 'even',
+    stageNames: { group: '조별리그', sf: '준결승', final: '결승', bronze: '3·4위전' }
+  },
+  SACH: {
+    key: 'SACH', name: '남미 배구 선수권', short: '남미선수권', scope: 'SA', cycle: 'even',
+    stageNames: { group: '조별리그', sf: '준결승', final: '결승', bronze: '3·4위전' }
+  },
+  NORCECA: {
+    key: 'NORCECA', name: '북중미 배구 선수권', short: '북중미선수권', scope: 'NA', cycle: 'even',
+    stageNames: { group: '조별리그', sf: '준결승', final: '결승', bronze: '3·4위전' }
+  },
+  AFC: {
+    key: 'AFC', name: '아프리카 배구 선수권', short: '아프리카선수권', scope: 'AF', cycle: 'even',
+    stageNames: { group: '조별리그', sf: '준결승', final: '결승', bronze: '3·4위전' }
+  },
+  WCH: {
+    key: 'WCH', name: 'FIVB 세계선수권', short: '세계선수권', scope: 'WORLD', cycle: 'odd',
+    stageNames: { group: '조별리그', sf: '준결승', final: '결승', bronze: '3·4위전' }
+  }
+};
+/* 대회가 열리는 해인지 — 현실 주기 그대로 */
+function intlCompIsOn(comp, year) {
+  if (comp.cycle === 'year') return true;
+  if (comp.cycle === 'odd') return year % 2 === 1;
+  if (comp.cycle === 'even') return year % 2 === 0;
+  if (comp.cycle === '4-0') return year % 4 === 0;
+  if (comp.cycle === '4-2') return year % 4 === 2;
+  return false;
+}
+/* 그 해에 내 국적 대표팀이 나가는 국제대회 목록 (연중 순서대로) */
+function intlCompsForYear(year, code) {
+  const conf = natInfo(code || curNat().code).conf || 'ASIA';
+  const order = ['VNL', 'OG', 'AG', 'ACH', 'ECH', 'SACH', 'NORCECA', 'AFC', 'WCH'];
+  const out = [];
+  order.forEach(k => {
+    const c = INTL_COMPS[k];
+    if (!c) return;
+    if (c.scope !== 'WORLD' && c.scope !== conf) return;
+    if (!intlCompIsOn(c, year)) return;
+    out.push(k);
+  });
+  return out;
+}
+function intlCompCycleText(comp) {
+  if (comp.cycle === 'year') return '매년';
+  if (comp.cycle === 'odd' || comp.cycle === 'even') return '2년 주기';
+  if (comp.cycle === '4-0' || comp.cycle === '4-2') return '4년 주기';
+  return '';
+}
 
 /* 국적별 유스·대학 팀 풀 — 유럽·튀르키예는 자국 리그 구단의 유스 아카데미를 쓴다 */
 function academyPool(teams, tag, country) {
@@ -516,8 +630,8 @@ function natLeague(nat) {
 
 /* 성별 팀 풀 — 기존 남자부 배열은 그대로 두고 여자부 풀을 따로 둔다 */
 const POOLS = {
-  M: { hs: HS_TEAMS, college: COLLEGE_TEAMS, pro: PRO_TEAMS, semi: SEMI_TEAMS, intl: INTL_OPP },
-  F: { hs: HS_TEAMS_F, college: COLLEGE_TEAMS_F, pro: PRO_TEAMS_F, semi: SEMI_TEAMS_F, intl: INTL_OPP_F }
+  M: { hs: HS_TEAMS, college: COLLEGE_TEAMS, pro: PRO_TEAMS, semi: SEMI_TEAMS, intl: intlPool('WORLD', 'KR') },
+  F: { hs: HS_TEAMS_F, college: COLLEGE_TEAMS_F, pro: PRO_TEAMS_F, semi: SEMI_TEAMS_F, intl: intlPool('WORLD', 'KR') }
 };
 /* 진행 중인 커리어(없으면 생성 화면에서 고른 성별)의 성별 코드 */
 function curGender() {
@@ -813,6 +927,7 @@ function kindLabel(kind) {
   if (kind === 'hs-league') return (n === 'KR' || n === 'JP') ? '고교 리그전' : '유스 리그전';
   if (kind === 'col-cup') return colCupName();
   if (kind === 'col-league') return n === 'KR' ? 'U-리그 정규리그' : '대학 리그';
+  if (kind === 'os-cup') { const L = leagueOf(); if (L) return (curGender() === 'F' && L.cupF) ? L.cupF : L.cup; }
   return (KIND_META[kind] || { label: '경기' }).label;
 }
 
@@ -956,7 +1071,7 @@ function recordPostGame(win, mySets, oppSets) {
       const L = leagueOf();
       const co = (curGender() === 'F' ? L.cupOppF : L.cupOpp) || { name: '트렌티노 발리', short: '트렌티노', rating: 87 };
       const cup = {
-        name: (curGender() === 'F' && L.cupF ? L.cupF : L.cup) + ' 결승', oppName: co.name, oppShort: co.short, oppRating: co.rating,
+        name: (curGender() === 'F' && L.cupF ? L.cupF : L.cup) + ' 결승', oppName: co.name, oppShort: co.short, oppRating: co.rating, oppCode: co.code || 'IT',
         need: 1, myW: 0, oppW: 0, done: false, games: []
       };
       po.rounds.push(cup);
@@ -1036,6 +1151,226 @@ const FOREIGN_F = ['카밀라', '이사벨라', '모니카', '소피아', '율�
 const JP_SURNAME = ['사토', '스즈키', '다카하시', '다나카', '이토', '와타나베', '야마모토', '나카무라', '고바야시', '가토'];
 const JP_GIVEN = ['렌', '하루토', '유키', '소타', '카이토', '리쿠', '미나토', '아사히', '다이치', '쇼타'];
 const JP_GIVEN_F = ['유이', '아오이', '히나타', '미오', '사쿠라', '리코', '하루카', '유나', '아카리', '모모'];
+/* ------------------------- 국가별 선수 이름 풀 ---------------------------- */
+/* 해외 리그·국가대표 경기에서 그 나라 사람처럼 보이는 이름을 쓴다.
+   sur = 성, m = 남자 이름, f = 여자 이름. 서양권은 '이름 성', 동아시아는 '성 이름'. */
+const NAME_POOLS = {
+  KR: { order: 'sur-first', sur: SURNAME, m: GIVEN, f: GIVEN_F },
+  JP: { order: 'sur-first', sur: JP_SURNAME, m: JP_GIVEN, f: JP_GIVEN_F },
+  CN: {
+    order: 'sur-first',
+    sur: ['왕', '리', '장', '류', '천', '자오', '우', '쉬'],
+    m: ['레이', '하오', '준', '타오', '펑', '위챈'], f: ['위한', '메이', '신이', '찌아', '루', '팅']
+  },
+  IT: {
+    order: 'given-first',
+    sur: ['잔넬리', '미키엘레토', '로마노', '리가보니', '갈라시', '발리니', '코르테세', '아니치니'],
+    m: ['루카', '마르코', '알레산드로', '다비데', '마테오', '시모네', '로렌초', '필리포'],
+    f: ['사라', '줄리아', '키아라', '마르티나', '엘레오노라', '발레리아', '프란체스카']
+  },
+  PL: {
+    order: 'given-first',
+    sur: ['코발스키', '노바크', '레반도프스키', '지엘린스키', '바르토시', '마주르', '비에슈치크', '쿠비아크'],
+    m: ['야쿠프', '마테우시', '카밀', '피오트르', '토마시', '파베우', '그제고시'],
+    f: ['아냐', '카타지나', '마르타', '조안나', '아가타', '율리아']
+  },
+  TR: {
+    order: 'given-first',
+    sur: ['이을마즈', '데미르', '카야', '샤힌', '아이든', '외즈투르크', '아르슬란', '코츠'],
+    m: ['엠레', '무랏', '부라크', '하칸', '케말', '오잔', '이브라힘'],
+    f: ['엘리프', '제이넵', '메르베', '아이셰', '셀린', '데니즈']
+  },
+  US: {
+    order: 'given-first',
+    sur: ['스미스', '존슨', '윌리엄스', '브라운', '데이비스', '밀러', '무어', '테일러'],
+    m: ['제이크', '타일러', '코너', '브랜든', '에릭', '조던', '카일'],
+    f: ['에밀리', '케이트', '매디슨', '올리비아', '소피', '해나']
+  },
+  BR: {
+    order: 'given-first',
+    sur: ['실바', '산투스', '올리베이라', '소자', '코스타', '페레이라', '리마', '알베스'],
+    m: ['루카스', '마테우스', '티아구', '브루누', '가브리에우', '레오나르두', '라파엘'],
+    f: ['아나', '카밀라', '브루나', '가브리에우라', '라리사', '줄리아나']
+  },
+  RS: {
+    order: 'given-first',
+    sur: ['요바노비치', '페트로비치', '니콜리치', '마르코비치', '스토야노비치', '라도바노비치'],
+    m: ['니콜라', '마르코', '루카', '스테판', '밀로시', '두산'], f: ['예레나', '밀리차', '아나', '티야나', '보야나']
+  },
+  FR: {
+    order: 'given-first',
+    sur: ['뒤퐁', '르클레르', '모랑', '가르니에', '루셀', '포르니에', '드브레'],
+    m: ['뤼카', '토마', '마티스', '앙투안', '클레망', '장'], f: ['카미유', '레아', '마농', '클레어', '에바']
+  },
+  DE: {
+    order: 'given-first',
+    sur: ['뮐러', '슈미트', '베버', '바그너', '피셔', '호프만', '클라인'],
+    m: ['요나스', '레온', '루카스', '플로리안', '막시밀리안', '펠릭스'], f: ['레나', '율리아', '한나', '소피아', '미아']
+  },
+  NL: {
+    order: 'given-first',
+    sur: ['데프리스', '얀선', '바커르', '비스허르', '메이어', '스미트'],
+    m: ['딜란', '루카스', '야프', '바우터', '닐스', '톰'], f: ['산네', '플레르', '율리에', '안네', '리스']
+  },
+  BE: {
+    order: 'given-first',
+    sur: ['페르민', '얀선', '클레이스', '베르하위', '드비스헤르'],
+    m: ['바우터', '요른', '톰', '닐스', '루벤'], f: ['브릿', '엘린', '샤를로트', '라우라']
+  },
+  BG: {
+    order: 'sur-first',
+    sur: ['이바노프', '페트로프', '디미트로프', '게오르기에프', '스토이코프'],
+    m: ['게오르기', '이반', '니콜라이', '디미터르', '크리스토'], f: ['마리야', '엘레나', '데시슬라바']
+  },
+  CZ: {
+    order: 'given-first',
+    sur: ['노바크', '스보보다', '드보르자크', '프로하스카', '체르마크'],
+    m: ['야쿠프', '토마시', '마르틴', '보이테흐', '루카시'], f: ['테레자', '카테르지나', '바르보라']
+  },
+  UA: {
+    order: 'sur-first',
+    sur: ['셰브첸코', '코발렌코', '보이텐코', '멜니크', '본다렌코'],
+    m: ['올렉산드르', '안드리', '타라스', '드미트로', '이반'], f: ['올레나', '카테리나', '마리야']
+  },
+  SI: {
+    order: 'given-first',
+    sur: ['노바크', '호르바트', '코바치치', '자프르니치', '빈친치치'],
+    m: ['루카', '마티치', '얀', '티멘', '클레멘'], f: ['티나', '아냐', '니나']
+  },
+  IR: {
+    order: 'given-first',
+    sur: ['모타헤드', '카제미', '아흐마디', '호세이니', '가세미', '라흐미'],
+    m: ['메흐디', '알리', '사레흐', '모하마드', '아미르', '레자'], f: ['자흐라', '파테메', '니루']
+  },
+  QA: {
+    order: 'given-first',
+    sur: ['알카테르', '알모할라', '알리', '하산', '알사디'],
+    m: ['압둘라', '하산', '칼리드', '유수프', '사이드'], f: ['파티마', '마리암', '누르']
+  },
+  AR: {
+    order: 'given-first',
+    sur: ['곤살레스', '로드리게스', '페레스', '마르티네스', '로메로', '실바'],
+    m: ['마티아스', '루카스', '산티아고', '파쿤도', '니콜라스'], f: ['카밀라', '발렌티나', '아구스티나']
+  },
+  CL: {
+    order: 'given-first',
+    sur: ['곤살레스', '무뇨스', '로하스', '베라', '카스트로'],
+    m: ['세바스티안', '마티아스', '크리스토발', '니콜라스'], f: ['카탈리나', '프란시스카', '안토니아']
+  },
+  CO: {
+    order: 'given-first',
+    sur: ['고메스', '로드리게스', '바르가스', '오르테가', '카스트로'],
+    m: ['산티아고', '안드레스', '카밀로', '후안'], f: ['발렌티나', '이사벨라', '라우라']
+  },
+  PE: {
+    order: 'given-first',
+    sur: ['키스페', '로하스', '가르시아', '플로레스', '바르가스'],
+    m: ['디에고', '세바스티안', '루이스', '호르헤'], f: ['안드레아', '카밀라', '소피아']
+  },
+  VE: {
+    order: 'given-first',
+    sur: ['페레스', '호세', '로드리게스', '곤살레스'],
+    m: ['루이스', '호세', '카를로스', '미겔'], f: ['가브리엘라', '다니엘라', '오리안나']
+  },
+  CA: {
+    order: 'given-first',
+    sur: ['스미스', '트렘블레이', '마틴', '르클레르', '윌슨'],
+    m: ['라이언', '에탄', '노아', '리암'], f: ['에밀리', '사라', '메건']
+  },
+  MX: {
+    order: 'given-first',
+    sur: ['에르난데스', '가르시아', '마르티네스', '로페스', '산체스'],
+    m: ['디에고', '루이스', '카를로스', '안드레스'], f: ['아나', '파울라', '마리안나']
+  },
+  DO: {
+    order: 'given-first',
+    sur: ['페냐', '마르티네스', '로드리게스', '히메네스', '산토스'],
+    m: ['호세', '루이스', '엔리케', '프란시스코'], f: ['브렌다', '카롤리나', '요카리']
+  },
+  PR: {
+    order: 'given-first',
+    sur: ['리베라', '몰리나', '오르티스', '산티아고', '델가도'],
+    m: ['호르헤', '루이스', '카를로스', '에두아르도'], f: ['나탈리아', '다이아나', '카롤리나']
+  },
+  CU: {
+    order: 'given-first',
+    sur: ['페레스', '마르티네스', '로드리게스', '곤살레스', '에르난데스'],
+    m: ['요안디', '오스니엘', '리반', '마를론'], f: ['레글라', '수산나', '다이마라']
+  },
+  EG: {
+    order: 'given-first',
+    sur: ['하산', '이브라힘', '마흐무드', '무스타파', '압델라'],
+    m: ['아흐메드', '모하메드', '오마르', '카림'], f: ['파티마', '마리암', '살마']
+  },
+  TN: {
+    order: 'given-first',
+    sur: ['벤 살렘', '트라벨시', '알리', '부아지지'],
+    m: ['야신', '아미네', '메디', '사미'], f: ['마리암', '니르', '살마']
+  },
+  CM: {
+    order: 'given-first',
+    sur: ['아비', '온두아', '포토', '은조크'],
+    m: ['사뮈엘', '에릭', '조엘', '파트리스'], f: ['브렌다', '나딘', '오렐리']
+  },
+  KE: {
+    order: 'given-first',
+    sur: ['오티엔노', '와냐마', '키마니', '무토아'],
+    m: ['브라이언', '데니스', '조셉', '이매뉴얼'], f: ['그레이스', '메리', '아그네스']
+  },
+  AU: {
+    order: 'given-first',
+    sur: ['스미스', '존스', '테일러', '윌리엄스', '브라운'],
+    m: ['잭', '리암', '노아', '루크'], f: ['에밀리', '클로이', '제시카']
+  },
+  TH: {
+    order: 'given-first',
+    sur: ['싸엥수완', '차이춤', '프롬짠', '숙솜분'],
+    m: ['나콘', '피쳇', '타나콘', '위랏'], f: ['피야다', '나파', '쭐라']
+  },
+  TW: {
+    order: 'sur-first',
+    sur: ['천', '린', '황', '리', '우'],
+    m: ['웨이충', '자하오', '밍한', '준제'], f: ['야팅', '신이', '치엔후이']
+  },
+  IN: {
+    order: 'given-first',
+    sur: ['쿠마르', '샤르마', '싱', '파텔'],
+    m: ['라훌', '아르준', '비크람', '산자이'], f: ['프리야', '안잘리', '니샤']
+  },
+  KZ: {
+    order: 'given-first',
+    sur: ['아흐메토프', '자나예프', '오스파노프', '바디예프'],
+    m: ['알렉세이', '다니야르', '예르лан', '누르수탄'], f: ['아이나', '딜나라', '사우레']
+  }
+};
+/* 이름 풀이 없는 나라는 권역별 기본 풀을 쓴다 */
+const NAME_FALLBACK = { ASIA: 'JP', EU: 'IT', SA: 'BR', NA: 'US', AF: 'EG' };
+function namePoolFor(code) {
+  if (NAME_POOLS[code]) return NAME_POOLS[code];
+  const conf = (INTL_NATIONS.find(n => n.code === code) || {}).conf || 'EU';
+  return NAME_POOLS[NAME_FALLBACK[conf] || 'US'];
+}
+/* 국가 코드에 맞는 선수 이름 — code 가 없으면 내 국적을 쓴다 */
+function playerNameFor(code, gender) {
+  const p = namePoolFor(code || curNat().code);
+  const first = pick((gender === 'F' && p.f) ? p.f : p.m);
+  const last = pick(p.sur);
+  return p.order === 'sur-first' ? last + ' ' + first : first + ' ' + last;
+}
+/* 지금 뛰는 팀의 국가 코드 — 해외 리그면 리그 국가, 국가대표전이면 내 국적 */
+function teamCountryCode() {
+  if (M && M.kind === 'intl') return (G && G.nationality) || 'KR';
+  if (G && isOverseas()) {
+    const L = leagueOf();
+    if (L) {
+      const map = { JPN: 'JP', ITA: 'IT', POL: 'PL', TUR: 'TR', USA: 'US', BRA: 'BR' };
+      return map[L.key] || L.key;
+    }
+  }
+  return 'KR';
+}
+/* 우리 팀 동료 이름 */
+function mateName() { return playerNameFor(teamCountryCode(), curGender()); }
 /* 성별에 맞는 이름을 고른다 */
 function givenName() { return pick(curGender() === 'F' ? GIVEN_F : GIVEN); }
 function foreignName() { return pick(curGender() === 'F' ? FOREIGN_F : FOREIGN); }
@@ -1202,6 +1537,19 @@ function load() {
     if (g.sangmuPrev === undefined) g.sangmuPrev = null;
     if (g.nextFA == null) g.nextFA = g.stage === 'pro' ? Math.max(g.colYear ? 6 : 7, (g.proYear || 1) + 1) : 0;
     if (g.lastPerf == null) g.lastPerf = 0;
+    // 국가대표 국제대회 기록·진행 상태
+    if (!Array.isArray(g.pending)) g.pending = [];
+    if (!g.intlCareer || typeof g.intlCareer !== 'object') g.intlCareer = { games: g.nationalGames || 0, medals: {}, comps: [] };
+    if (!g.intlCareer.medals) g.intlCareer.medals = {};
+    if (!g.intlCareer.comps) g.intlCareer.comps = [];
+    if (g.intlCareer.games == null) g.intlCareer.games = g.nationalGames || 0;
+    if (g.intlTour === undefined) g.intlTour = null;
+    if (!g.intlQueue) g.intlQueue = [];
+    if (g.intlYear == null) g.intlYear = 0;
+    // 대회 도중 앱을 닫은 세이브 — 이어서 치를 수 있게 안내 이벤트를 맨 앞에 둔다
+    if (g.intlTour && g.stage === 'pro' && !g.pending.some(p => p.type === 'intlResume' || p.type === 'intlResult')) {
+      g.pending.unshift({ type: 'intlResume' });
+    }
     if (g.lastSeason === undefined) g.lastSeason = null;   // 직전 시즌 성적 → 다음 시즌 성장 계수
     if (g.aging === undefined) g.aging = null;
     // older saves: 실업 무대인데 가상 구단이나 V-리그 프로 구단이 들어간 경우 -> 실제 실업팀
@@ -1283,6 +1631,7 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
     career: { m: 0, w: 0, l: 0, pts: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, awards: [], peak: 0 },
     trophy: { cup: 0, league: 0, intl: 0 },
     national: false, nationalGames: 0,
+    intlCareer: { games: 0, medals: {}, comps: [] }, intlTour: null, intlQueue: [], intlYear: 0,
     draft: null, pending: [], transferYear: 0,
     clutchStat: { n: 0, w: 0 },
     bestSeason: 0,
@@ -1572,10 +1921,11 @@ function endOfYear() {
         summary.fa = true;
         pushPending({ type: 'fa', data: faOffers() });
       } else if (!milPending) {
-        maybeNational();
         maybeCallup(perf, summary);
         if (G.contractYears > 1) { maybeTransfer(perf); maybeTradeOffer(perf); }
       }
+      // 국가대표 소집은 FA·트레이드와 별개로 매 시즌 열린다
+      if (!milPending) maybeNational();
     }
   }
 }
@@ -2194,12 +2544,16 @@ function addAward(name) {
   G.career.awards.push({ name: name, where: where, year: seasonYear() });
 }
 
+/* 매 시즌 국가대표 발탁 — 그 해에 열리는 현실 국제대회 일정을 함께 보여 준다 */
 function maybeNational() {
-  if (G.national) return;
+  if (G.stage !== 'pro') return;
+  if (G.pending.some(p => p.type === 'national' || p.type === 'intlResult' || p.type === 'intlResume')) return;
   if (G.proYear < 2) return;
-  if (overall() >= 78 && G.popularity >= 52) {
-    pushPending({ type: 'national' });
-  }
+  if (overall() < 78 || G.popularity < 52) return;
+  const year = seasonYear();
+  const comps = intlCompsForYear(year, curNat().code);
+  if (!comps.length) return;
+  pushPending({ type: 'national', data: { year: year, comps: comps } });
 }
 
 function maybeCallup(perf, sm) {
@@ -2601,6 +2955,7 @@ function hubHTML() {
   if (G.trophy.cup) shelfItems.push('<span class="chip volt">🏆 ' + esc(hsCupName()) + ' ' + G.trophy.cup + '회</span>');
   if (G.trophy.league) shelfItems.push('<span class="chip volt">🏆 리그 우승 ' + G.trophy.league + '회</span>');
   if (G.trophy.intl) shelfItems.push('<span class="chip gold">🌍 국제대회 ' + G.trophy.intl + '회</span>');
+  if (G.national || G.nationalGames) shelfItems.push('<span class="chip">' + flagHTML(curNat().code) + ' 국가대표 ' + (G.nationalGames || 0) + '경기</span>');
   awards.slice(-3).reverse().forEach(a => shelfItems.push('<span class="chip gold">' + a.name + '</span>'));
   if (!shelfItems.length) shelfItems.push('<span class="chip empty">아직 트로피가 없습니다</span>');
 
@@ -2947,7 +3302,7 @@ function startPostMatch() {
   const kind = G.stage === 'hs' ? 'hs-cup' : G.stage === 'college' ? 'col-cup'
     : isOverseas() ? 'os-cup' : 'pro-playoff';
   startMatch(kind, {
-    opp: { name: r.oppName, short: r.oppShort, rating: r.oppRating, players: oppPlayers(6, isOverseas()) },
+    opp: { name: r.oppName, short: r.oppShort, rating: r.oppRating, code: r.oppCode, players: oppPlayers(6, r.oppCode || (isOverseas() ? teamCountryCode() : 'KR')) },
     title: r.name + ' ' + (r.myW + r.oppW + 1) + '차전',
     post: true
   });
@@ -3223,15 +3578,16 @@ function matchKind() {
   return G.turn === 0 ? 'pro-league' : 'pro-playoff';
 }
 
-function oppPlayers(n, foreign) {
+/* 상대 팀 선수 이름 — country 에 국가 코드를 넘기면 그 나라 이름 풀을 쓴다.
+   예전 호출(boolean)은 false = 한국, true = 지금 리그/국가로 처리한다. */
+function oppPlayers(n, country) {
+  const g = curGender();
+  let code;
+  if (typeof country === 'string') code = country;
+  else if (country === false) code = 'KR';
+  else code = teamCountryCode();
   const arr = [];
-  const isForeign = foreign != null ? foreign : (isOverseas() || (M && M.kind === 'intl'));
-  const nat = curNat().code;
-  for (let i = 0; i < n; i++) {
-    if (nat === 'JP') arr.push(jpName());
-    else if (isForeign || nat !== 'KR') arr.push(foreignName());
-    else arr.push(pick(SURNAME) + givenName());
-  }
+  for (let i = 0; i < n; i++) arr.push(playerNameFor(code, g));
   return arr;
 }
 
@@ -3240,25 +3596,32 @@ function chooseOpponent(kind) {
     const hs = hsPool();
     const pool = hs.filter(t => t.short !== G.team.short);
     const o = pool[detIndex(pool.length, 1)] || hs[0];
-    return { name: o.name, short: o.short, rating: o.rating + (G.yearIndex - 1) * 2, players: oppPlayers(6, false) };
+    return { name: o.name, short: o.short, rating: o.rating + (G.yearIndex - 1) * 2, players: oppPlayers(6, curNat().code) };
   }
   if (kind === 'col-league' || kind === 'col-cup') {
     const cp = collegePool();
     const pool = cp.filter(t => t.short !== G.team.short);
     const o = pool[detIndex(pool.length, 4)] || cp[0];
-    return { name: o.name, short: o.short, rating: o.rating + (G.colYear - 1) * 2 + (kind === 'col-cup' ? 2 : 0), players: oppPlayers(6, false) };
+    return { name: o.name, short: o.short, rating: o.rating + (G.colYear - 1) * 2 + (kind === 'col-cup' ? 2 : 0), players: oppPlayers(6, curNat().code) };
   }
   if (kind === 'intl') {
-    const o = pick(intlOpponents());
-    return { name: o.name, short: o.short, rating: o.rating, players: oppPlayers(6, true) };
+    const o = pick(intlPool('WORLD'));
+    return { name: o.name, short: o.short, code: o.code, flag: o.flag, rating: o.rating, players: oppPlayers(6, o.code) };
   }
-  if (kind === 'os-league' || kind === 'os-cup') {
+  if (kind === 'os-cup') {
+    /* 국제 클럽대항전(CEV·AVC 챔피언스리그)은 다른 나라 구단과 붙는다 */
+    const pool = clubCupPool().filter(t => t.name !== G.team.name);
+    const arr = pool.length ? pool : clubCupPool();
+    const o = arr[detIndex(arr.length, 3)] || { name: '페루자 발리', short: '페루자', rating: 88, code: 'IT' };
+    return { name: o.name, short: o.short, rating: o.rating + (G.season.m % 3), code: o.code, players: oppPlayers(6, o.code) };
+  }
+  if (kind === 'os-league') {
     const L = leagueOf();
     const lteams = leagueTeamsOf(L);
     const pool = lteams.filter(t => t.name !== G.team.name);
     const arr = pool.length ? pool : lteams;
     const o = arr[detIndex(arr.length, 3)];
-    return { name: o.name, short: o.short, rating: o.rating + (G.season.m % 3), players: oppPlayers(6, true) };
+    return { name: o.name, short: o.short, rating: o.rating + (G.season.m % 3), players: oppPlayers(6, teamCountryCode()) };
   }
   if (isSemi()) {
     // 실업 리그전 상대는 실업팀만 — V-리그 구단과 섞이지 않는다
@@ -3274,6 +3637,23 @@ function chooseOpponent(kind) {
   return { name: o.name, short: o.short, rating: o.rating + (G.season.m % 3) - 1, players: oppPlayers(6, false) };
 }
 
+/* 클럽 대항전 상대 풀 — 유럽은 세리에 A1·플루스리가·에펠레르 리기, 아시아는 SV.리그·V-리그 구단 */
+function clubCupPool() {
+  const L = leagueOf();
+  if (!L) return [];
+  const keys = (L.key === 'JPN') ? ['JPN', 'KR'] : ['ITA', 'TUR', 'POL'];
+  const codeOf = { JPN: 'JP', KR: 'KR', ITA: 'IT', TUR: 'TR', POL: 'PL' };
+  const out = [];
+  keys.forEach(k => {
+    const Lg = LEAGUES[k];
+    if (!Lg) return;
+    leagueTeamsOf(Lg).forEach(t => {
+      out.push({ name: t.name, short: t.short, rating: t.rating, code: codeOf[k] || 'IT' });
+    });
+  });
+  return out;
+}
+
 function detIndex(n, salt) {
   const s = G.name + '|' + G.turn + '|' + G.yearIndex + '|' + G.proYear + '|' + G.career.m + '|' + salt;
   let h = 0;
@@ -3282,7 +3662,8 @@ function detIndex(n, salt) {
 }
 
 function rallyP() {
-  const my = overall() * 0.62 + G.team.rating * 0.38;
+  const myRating = (M.kind === 'intl') ? nationalRating(curNat().code, curGender()) : G.team.rating;
+  const my = overall() * 0.62 + myRating * 0.38;
   const opp = Number(M.opp.rating) || 70;
   let p = 0.5 + (my - opp) / 150;
   p -= G.fatigue * 0.0011;
@@ -3309,7 +3690,7 @@ function startMatch(kind, opts) {
   UI.busy = true;
   UI.screen = 'match';
   const opp = (opts && opts.opp) ? opts.opp : chooseOpponent(kind);
-  if (!opp.players) opp.players = oppPlayers(6, true);
+  if (!opp.players) opp.players = oppPlayers(6, opp.code || teamCountryCode());
   M = {
     kind: kind, opp: opp,
     sets: [], mySets: 0, oppSets: 0,
@@ -3342,18 +3723,32 @@ function renderMatchScreen() {
     if (M.kind === 'os-cup' && leagueOf()) { const LL = leagueOf(); title = (curGender() === 'F' && LL.cupF) ? LL.cupF : LL.cup; }
     if (M.kind === 'os-league' && leagueOf()) title = leagueOf().name + ' 정규리그';
   }
+  /* 국가대항전은 소속 구단이 아니라 국적 국가로 표시한다 */
+  const sub = (M.kind === 'intl')
+    ? curNat().flag + ' ' + esc(curNat().name) + ' vs ' + (M.opp.flag ? M.opp.flag + ' ' : '') + esc(M.opp.name)
+    : esc(M.opp.name) + ' · ' + seasonYear();
   app.innerHTML =
     '<div class="mtop">' +
     '<span class="live"><i></i>생중계</span>' +
-    '<div class="mk"><b>' + esc(title) + '</b><span>' + esc(M.opp.name) + ' · ' + seasonYear() + '</span></div>' +
+    '<div class="mk"><b>' + esc(title) + '</b><span class="mksub' + (M.kind === 'intl' ? ' nat' : '') + '">' + sub + '</span></div>' +
     '<button class="skipbtn" id="skip">빨리감기 »</button>' +
     '</div>' +
     '<div class="board" id="board"></div>' +
     '<div class="setline"><span class="sl-l" id="setlbl"><span class="pulse"></span>1세트 진행 중</span><span class="sl-r" id="setinfo">25점제 · 5세트</span></div>' +
     '<div class="feed" id="feed"></div>';
   const sk = $('#skip');
-  if (sk) sk.onclick = () => { M.speed = 6; toast('빨리감기'); };
+  if (sk) sk.onclick = () => { if (M) { M.speed = 6; toast('빨리감기'); } };
   renderBoard();
+}
+
+/* 스코어보드·결과에 쓰는 내 팀 표기 — 국가대항전이면 국적 국가, 아니면 소속 구단 */
+function mySide() {
+  if (M && M.kind === 'intl') {
+    const n = curNat();
+    return { name: n.name, short: n.name, flag: n.flag, isNat: true };
+  }
+  const t = (G && G.team) || {};
+  return { name: t.name || '', short: t.short || t.name || '', flag: '', isNat: false };
 }
 
 function renderBoard() {
@@ -3388,7 +3783,7 @@ function renderBoard() {
     return s + '</div>';
   }
 
-  b.innerHTML = head + teamRow('me', G.team.short, true) + teamRow('opp', M.opp.short, false);
+  b.innerHTML = head + teamRow('me', mySide().short, true) + teamRow('opp', M.opp.short, false);
 
   const lbl = $('#setlbl');
   if (lbl) {
@@ -3465,8 +3860,8 @@ function rally() {
         M.kills++;
         addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b> — ' + pick(PLAYS.S) + '</span>');
       } else {
-        const mate = pick(SURNAME) + givenName();
-        addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b>의 토스 → ' + mate + ' 공격 성공</span>');
+        const mate = mateName();
+        addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b>의 토스 → ' + esc(mate) + ' 공격 성공</span>');
       }
     } else {
       const mine = Math.random() < 0.26;
@@ -3481,8 +3876,8 @@ function rally() {
         }
         addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b> — ' + line + '</span>');
       } else {
-        const mate = pick(SURNAME) + givenName();
-        addFeed('me', scoreTag() + '<span class="ft">' + mate + '의 공격이 통했습니다</span>');
+        const mate = mateName();
+        addFeed('me', scoreTag() + '<span class="ft">' + esc(mate) + '의 공격이 통했습니다</span>');
       }
     }
   } else {
@@ -3630,16 +4025,20 @@ function applyMatchResult(win) {
   const kind = M.kind;
   const rows = [];
   const fatBefore = G.fatigue;
-  G.season.m++; G.career.m++;
-  if (win) { G.season.w++; G.career.w++; } else { G.career.l++; }
-  G.season.pts += M.pts; G.career.pts += M.pts;
+  /* 국가대표 경기는 리그 시즌 기록과 섞지 않고 커리어·대표팀 기록으로만 남긴다 */
+  const isIntlMatch = (kind === 'intl');
+  G.career.m++;
+  if (!isIntlMatch) G.season.m++;
+  if (win) { if (!isIntlMatch) G.season.w++; G.career.w++; } else { G.career.l++; }
+  if (!isIntlMatch) G.season.pts += M.pts;
+  G.career.pts += M.pts;
   // 리베로 수비 기록 누적
   ['rcv', 'rcvOk', 'rcvErr', 'dig', 'digTry'].forEach(k => {
-    G.season[k] = (G.season[k] || 0) + (M[k] || 0);
+    if (!isIntlMatch) G.season[k] = (G.season[k] || 0) + (M[k] || 0);
     G.career[k] = (G.career[k] || 0) + (M[k] || 0);
   });
   ['setTry', 'setOk'].forEach(k => {
-    G.season[k] = (G.season[k] || 0) + (M[k] || 0);
+    if (!isIntlMatch) G.season[k] = (G.season[k] || 0) + (M[k] || 0);
     G.career[k] = (G.career[k] || 0) + (M[k] || 0);
   });
 
@@ -3648,8 +4047,9 @@ function applyMatchResult(win) {
   const pop = Math.round(win ? popBase : popBase * 0.35);
   if (pop > 0) { G.popularity = clamp(G.popularity + pop, 0, 100); rows.push(row('팬 인기도', '+' + pop, 'up')); }
 
-  G.fatigue = clamp(G.fatigue + rnd(10, 16), 0, 100);
-  G.injuryRisk = clamp(G.injuryRisk + rnd(4, 9), 0, 100);
+  /* 국가대표 경기는 비시즌에 몰아 열리므로 리그 경기보다 피로 누적을 낮춘다 */
+  G.fatigue = clamp(G.fatigue + (isIntlMatch ? rnd(4, 7) : rnd(10, 16)), 0, 100);
+  G.injuryRisk = clamp(G.injuryRisk + (isIntlMatch ? rnd(2, 5) : rnd(4, 9)), 0, 100);
   rows.push(row('피로도', '+' + Math.round(G.fatigue - fatBefore), 'down'));
 
   const pool = POS[G.pos].keys.concat(['stamina', 'mental']);
@@ -3679,11 +4079,13 @@ function applyMatchResult(win) {
         addAward(isSemi() ? '실업 챔피언' : 'V-리그 챔피언');
         rows.push(row('트로피', (isSemi() ? '실업' : 'V-리그') + ' 우승', 'gold'));
       }
-      if (kind === 'os-cup') { G.trophy.intl++; G.season.titles++; addAward('국제 클럽대회 우승'); rows.push(row('트로피', '국제대회 우승', 'gold')); }
-      if (kind === 'intl') resolveIntl(true, rows);
-    } else if (kind === 'intl') {
-      resolveIntl(false, rows);
+      if (kind === 'os-cup') {
+        const L = leagueOf();
+        const cupName = L ? ((curGender() === 'F' && L.cupF) ? L.cupF : L.cup) : '국제 클럽대회';
+        G.trophy.intl++; G.season.titles++; addAward(cupName + ' 우승'); rows.push(row('트로피', cupName + ' 우승', 'gold'));
+      }
     }
+    if (kind === 'intl') recordIntlMatch(win, rows);
   }
 
   if (G.stage === 'pro' && win) {
@@ -3727,13 +4129,15 @@ async function finishMatch() {
       : '나의 득점 ' + myPts + '점';
 
   let title = win ? '경기 승리' : '경기 패배';
-  let sub = esc(G.team.short) + ' <b style="color:var(--accent)">' + mySets + '</b> : <b style="color:var(--danger)">' + oppSets + '</b> ' + esc(oppShort) +
-    '<br><span style="color:var(--dim);font-size:12.5px">세트 스코어 ' + score + ' · ' + statTxt + '</span>';
+  const myShort = mySide().short;
+  let sub = esc(myShort) + ' <b style="color:var(--accent)">' + mySets + '</b> : <b style="color:var(--danger)">' + oppSets + '</b> ' + esc(oppShort) +
+    '<br><span style="color:var(--dim);font-size:12.5px">세트 스코어 ' + score + ' · ' + statTxt + '</span>' +
+    (M.kind === 'intl' ? '<br><span style="color:var(--muted);font-size:13px">' + esc(M.title) + '</span>' : '');
   if (info) {
     if (info.title) title = info.title + ' 달성!';
     else if (info.seriesWon) title = '시리즈 승리';
     else if (info.seriesLost) title = '시리즈 패배';
-    sub = esc(G.team.short) + ' <b style="color:var(--accent)">' + mySets + '</b> : <b style="color:var(--danger)">' + oppSets + '</b> ' + esc(oppShort) +
+    sub = esc(myShort) + ' <b style="color:var(--accent)">' + mySets + '</b> : <b style="color:var(--danger)">' + oppSets + '</b> ' + esc(oppShort) +
       '<br><span style="color:var(--dim);font-size:12.5px">' + info.roundName + ' ' + info.myW + ' : ' + info.oppW +
       ' (' + (info.need === 1 ? '단판' : info.need + '선승제') + ') · ' + statTxt + '</span>' +
       (info.next ? '<br><span style="color:var(--muted);font-size:13px">다음 · ' + esc(info.next.name) + ' vs ' + esc(info.next.oppShort) + '</span>' : '') +
@@ -3741,10 +4145,12 @@ async function finishMatch() {
       (info.eliminated ? '<br><span style="color:var(--danger);font-size:13px">포스트시즌에서 탈락했습니다.</span>' : '');
   }
 
+  const intlFlow = (kind === 'intl' && !!G.intlTour);
   M = null;
   UI.screen = 'hub';
   await showResultSheet({ title: title, sub: sub, rows: rows.join(''), btn: '계속' });
   UI.busy = false;
+  if (intlFlow) { save(); advanceIntlFlow(); return; }
   if (noAdvance) { save(); render(); }
   else if (post) {
     if (info && info.seasonOver) {
@@ -3774,7 +4180,9 @@ function renderPending() {
   if (ev.type === 'discharge') { app.innerHTML = dischargeHTML(ev); bindDischarge(ev); return; }
   if (ev.type === 'trade') { app.innerHTML = tradeHTML(ev); bindTrade(ev); return; }
   if (ev.type === 'callup') { app.innerHTML = callupHTML(ev.data); bindCallup(ev); return; }
-  if (ev.type === 'national') { app.innerHTML = nationalHTML(); bindNational(ev); return; }
+  if (ev.type === 'national') { app.innerHTML = nationalHTML(ev.data); bindNational(ev); return; }
+  if (ev.type === 'intlResult') { app.innerHTML = intlResultHTML(ev.data && ev.data.summary); bindIntlResult(ev); return; }
+  if (ev.type === 'intlResume') { app.innerHTML = intlResumeHTML(); bindIntlResume(ev); return; }
   if (ev.type === 'retireOffer') { app.innerHTML = retireOfferHTML(ev.data); bindRetireOffer(ev); return; }
   if (ev.type === 'veteranOffer') { app.innerHTML = veteranOfferHTML(ev.data.offers); bindVeteranOffer(ev); return; }
   if (ev.type === 'retire') {
@@ -4316,81 +4724,283 @@ function bindTransfer(ev) {
   };
 }
 
-/* ----- national team ----- */
-function nationalHTML() {
+/* ----- national team · 국제대회 -------------------------------------------- */
+/* 한 해 일정: VNL → 올림픽/아시안게임 → 대륙 선수권 → 세계선수권 (현실 주기 그대로)
+   한 대회는 조별리그(예선) 2경기 → 준결승(4강) → 결승/동메달전으로 치른다. */
+function nationalHTML(data) {
+  data = data || {};
   const n = curNat();
+  const year = data.year || seasonYear();
+  const comps = (data.comps && data.comps.length) ? data.comps : intlCompsForYear(year, n.code);
+  const list = comps.map(k => {
+    const c = INTL_COMPS[k];
+    if (!c) return '';
+    return '<div class="rrow"><span class="rk">' + flagHTML(n.code) + ' ' + esc(c.name) + '</span>' +
+      '<span class="rv">' + intlCompCycleText(c) + '</span></div>';
+  }).join('');
+  const career = G.intlCareer || { games: 0, medals: {}, comps: [] };
+  const medalTxt = (career.medals && (career.medals['금'] || career.medals['은'] || career.medals['동']))
+    ? '금 ' + (career.medals['금'] || 0) + ' · 은 ' + (career.medals['은'] || 0) + ' · 동 ' + (career.medals['동'] || 0)
+    : '—';
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">' + seasonYear() + ' ' + intlEvent().name + ' · 국가대표 발탁</div>' +
+    '<div class="evhead"><div class="evkick">' + year + ' 시즌 · 국가대표 발탁</div>' +
     '<h2>' + flagHTML(n.code) + ' ' + esc(n.name) + ' <em>대표팀</em></h2>' +
-    '<p>' + flagHTML(n.code) + ' ' + esc(n.name) + ' 대표팀 유니폼을 입을 기회가 찾아왔습니다.<br>' + intlEvent().name + ' 무대에서 실력을 증명하세요.</p></div>' +
+    '<p>' + flagHTML(n.code) + ' ' + esc(n.name) + ' 대표팀 유니폼을 입을 기회가 찾아왔습니다.<br>올해 국제대회 일정은 아래와 같습니다.</p></div>' +
     '<div class="kv">' +
     '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + Math.round(overall()) + '</div></div>' +
     '<div class="k"><div class="kk">팬 인기도</div><div class="vv">' + Math.round(G.popularity) + '</div></div>' +
-    '<div class="k"><div class="kk">프로 경력</div><div class="vv">' + G.proYear + '년차</div></div>' +
-    '<div class="k"><div class="kk">보유 트로피</div><div class="vv">' + (G.trophy.league + G.trophy.cup + G.trophy.intl) + '회</div></div>' +
+    '<div class="k"><div class="kk">대표팀 전력</div><div class="vv">' + nationalRating(n.code, curGender()) + '</div></div>' +
+    '<div class="k"><div class="kk">국제대회 메달</div><div class="vv" style="font-size:16px">' + medalTxt + '</div></div>' +
     '</div>' +
-    '<div class="hint" style="margin-top:14px">대표팀 합류 시 국제대회 경기가 즉시 시작됩니다. 승리하면 큰 인기와 트로피를 얻습니다.</div>' +
+    '<div class="section" style="margin-top:16px">' +
+    '<div class="sec-head"><h2>올해 국제대회</h2><div class="ov">' + comps.length + '개 대회</div></div>' +
+    list +
+    '</div>' +
+    '<div class="hint" style="margin-top:12px">합류하면 대회마다 <b>조별리그(예선) 2경기 → 준결승(4강) → 결승·동메달전</b>을 치릅니다. ' +
+    (curNat().code === 'KR' && G.gender !== 'F' ? '아시안게임 금메달 · 올림픽 메달이면 <b>병역특례</b>가 주어집니다.' : '국제대회 메달은 커리어 기록에 남습니다.') + '</div>' +
     '<div id="nbtn" style="margin-top:18px"></div>' +
     '</div>';
 }
 
-/* -------------------------- 국가대표 국제대회 · 병역특례 --------------------- */
-/* 아시안게임(4년 주기) · 올림픽(4년 주기) · 그 외 국제대회
-   — 아시안게임 금메달, 올림픽 메달(3위 이내)이면 남자 선수에게 병역특례 */
-const OLYMPIC_YEARS = [2028, 2032, 2036, 2040, 2044, 2048, 2052, 2056, 2060];
-const ASIAN_YEARS = [2026, 2030, 2034, 2038, 2042, 2046, 2050, 2054, 2058];
-function intlEvent(year) {
-  const y = year != null ? year : seasonYear();
-  const n = curNat().code;
-  if (ASIAN_YEARS.indexOf(y) >= 0 && (n === 'KR' || n === 'JP')) return { key: 'AG', name: '아시안게임' };
-  if (OLYMPIC_YEARS.indexOf(y) >= 0) return { key: 'OG', name: '올림픽' };
-  return { key: 'VNL', name: n === 'KR' ? '국가대표 국제대회' : '세계선수권' };
+/* 대회 단계 이름 */
+function intlStageName(key, stage) {
+  const c = INTL_COMPS[key];
+  if (c && c.stageNames && c.stageNames[stage]) return c.stageNames[stage];
+  return { group: '조별리그', sf: '준결승', final: '결승', bronze: '3·4위전' }[stage] || '경기';
 }
-/* 상대 대표팀에서 내 국적 대표팀은 뺀다 */
-function intlOpponents() {
-  const own = curNat().name;
-  const pool = poolOf('intl').filter(t => t.short !== own && t.name.indexOf(own) < 0);
-  return pool.length ? pool : poolOf('intl');
+/* 지금 치를 경기의 단계 표기 */
+function intlCompStageText(T) {
+  const nm = intlStageName(T.key, T.phase);
+  if (T.phase === 'group') {
+    const n = T.matches.filter(m => m.stage === 'group').length + 1;
+    return nm + ' ' + n + '차전';
+  }
+  return nm;
 }
-function resolveIntl(win, rows) {
-  const ev = (M && M.intlEvent) || { key: 'VNL', name: '국가대표 국제대회' };
-  G.nationalGames++;
-  let medal = '';
-  if (win) medal = '금';
-  else if (ev.key === 'OG') medal = Math.random() < 0.5 ? '동' : '';
-  else if (ev.key === 'AG') medal = '은';
-  if (!medal) {
-    rows.push(row(ev.name, ev.key === 'VNL' ? '본선 진출' : '4위', 'down'));
+/* 그 대회에 나갈 상대 대표팀 — 세계 대회는 세계 강호, 대륙 대회는 그 대륙 국가 */
+function intlTourOpponents(comp, count) {
+  const g = curGender();
+  const pool = intlPool(comp.scope).map(o => ({ code: o.code, name: o.name, flag: o.flag, rating: (g === 'F' && o.ratingF) ? o.ratingF : o.rating }));
+  const strong = pool.slice().sort((a, b) => b.rating - a.rating).slice(0, Math.min(pool.length, 10));
+  const out = [];
+  while (out.length < count && strong.length) {
+    out.push(strong.splice(Math.floor(Math.random() * strong.length), 1)[0]);
+  }
+  return out;
+}
+/* 결선(준결승·결승) 상대 — 아직 만나지 않은 강호 중에서 */
+function intlKnockoutOpp(T) {
+  const comp = INTL_COMPS[T.key] || INTL_COMPS.VNL;
+  const g = curGender();
+  const faced = T.matches.map(m => m.code);
+  const all = intlPool(comp.scope).map(o => ({ code: o.code, name: o.name, flag: o.flag, rating: (g === 'F' && o.ratingF) ? o.ratingF : o.rating }));
+  let pool = all.filter(o => faced.indexOf(o.code) < 0);
+  if (!pool.length) pool = all;
+  const strong = pool.slice().sort((a, b) => b.rating - a.rating).slice(0, Math.max(2, Math.ceil(pool.length * 0.4)));
+  return strong[Math.floor(Math.random() * strong.length)];
+}
+function newIntlTournament(key, year) {
+  const comp = INTL_COMPS[key] || INTL_COMPS.VNL;
+  return {
+    key: key, name: comp.name, year: year, phase: 'group',
+    group: intlTourOpponents(comp, 2), koOpp: null,
+    matches: [], medal: null, placement: '', done: false
+  };
+}
+function intlCurrentOpp(T) {
+  if (!T) return null;
+  if (T.phase === 'group') return T.group[T.groupIdx || 0] || T.group[0] || null;
+  return T.koOpp || null;
+}
+/* 대표팀 합류 → 올해 일정의 첫 대회부터 시작 */
+function startNextIntlComp() {
+  if (!G.intlQueue || !G.intlQueue.length) {
+    G.intlQueue = [];
+    save();
+    UI.screen = 'hub';
+    render();
     return;
   }
-  if (medal === '금') G.trophy.intl++;
-  addAward(ev.name + ' ' + medal + '메달');
-  rows.push(row('메달', ev.name + ' ' + medal + '메달', medal === '금' ? 'gold' : 'up'));
-  const exemptable = (ev.key === 'AG' && medal === '금') || (ev.key === 'OG');
+  const key = G.intlQueue.shift();
+  const comp = INTL_COMPS[key] || INTL_COMPS.VNL;
+  G.intlTour = newIntlTournament(key, G.intlYear || seasonYear());
+  save();
+  toast(comp.name + ' 개막');
+  startIntlNextMatch();
+}
+function startIntlNextMatch() {
+  const T = G.intlTour;
+  if (!T || T.done || UI.busy) return;
+  const o = intlCurrentOpp(T);
+  if (!o) { finishIntlTournament('', []); return; }
+  const stageTxt = intlCompStageText(T);
+  startMatch('intl', {
+    opp: { name: o.name, short: o.name, code: o.code, flag: o.flag, rating: o.rating, players: oppPlayers(6, o.code) },
+    title: T.name + ' · ' + stageTxt,
+    noAdvance: true,
+    intlEvent: { key: T.key, name: T.name, stage: stageTxt, phase: T.phase }
+  });
+}
+/* 경기 하나를 대회 기록에 넣고 다음 단계로 넘긴다 */
+function recordIntlMatch(win, rows) {
+  const T = G.intlTour;
+  G.nationalGames++;
+  if (!G.intlCareer) G.intlCareer = { games: 0, medals: {}, comps: [] };
+  G.intlCareer.games = (G.intlCareer.games || 0) + 1;
+  if (!T) return;
+  const o = intlCurrentOpp(T) || { code: '', name: '' };
+  T.matches.push({ stage: T.phase, code: o.code, name: o.name, my: M.mySets, opp: M.oppSets, w: !!win });
+
+  if (T.phase === 'group') {
+    const gc = T.matches.filter(m => m.stage === 'group');
+    const wins = gc.filter(m => m.w).length;
+    if (gc.length < 2) {
+      T.groupIdx = gc.length;
+      rows.push(row('조별리그', wins + '승 ' + (gc.length - wins) + '패', wins ? 'up' : 'down'));
+      return;
+    }
+    if (wins === 0) { finishIntlTournament('조별리그 탈락', rows); return; }
+    T.phase = 'sf';
+    T.koOpp = intlKnockoutOpp(T);
+    rows.push(row('조별리그', wins + '승 ' + (2 - wins) + '패 · ' + intlStageName(T.key, 'sf') + ' 진출', 'up'));
+    return;
+  }
+  if (T.phase === 'sf') {
+    if (win) {
+      T.phase = 'final';
+      T.koOpp = intlKnockoutOpp(T);
+      rows.push(row(intlStageName(T.key, 'sf'), '승리 · 결승 진출', 'gold'));
+    } else {
+      T.phase = 'bronze';
+      T.koOpp = intlKnockoutOpp(T);
+      rows.push(row(intlStageName(T.key, 'sf'), '패배 · 동메달 결정전', 'down'));
+    }
+    return;
+  }
+  if (T.phase === 'final') { finishIntlTournament(win ? '금' : '은', rows); return; }
+  if (T.phase === 'bronze') { finishIntlTournament(win ? '동' : '4위', rows); }
+}
+/* 대회 종료 — 메달·기록·병역특례 반영 */
+function finishIntlTournament(placement, rows) {
+  const T = G.intlTour;
+  if (!T) return;
+  const comp = INTL_COMPS[T.key] || INTL_COMPS.VNL;
+  const medal = (placement === '금' || placement === '은' || placement === '동') ? placement : '';
+  T.done = true; T.placement = placement; T.medal = medal;
+  const label = { '금': '금메달', '은': '은메달', '동': '동메달', '4위': '4위', '조별리그 탈락': '조별리그 탈락' }[placement] || '본선 진출';
+  if (medal) {
+    addAward(comp.name + ' ' + label);
+    if (medal === '금') G.trophy.intl++;
+    rows.push(row('대회 결과', comp.name + ' ' + label, medal === '금' ? 'gold' : 'up'));
+  } else {
+    rows.push(row('대회 결과', comp.name + ' · ' + label, 'down'));
+  }
+  const exemptable = (T.key === 'AG' && medal === '금') || (T.key === 'OG' && !!medal);
   if (exemptable && curNat().code === 'KR' && G.gender !== 'F' && (G.military === 'unserved' || G.military == null || G.military === 'sangmu')) {
+    const wasSangmu = (G.military === 'sangmu');
     G.military = 'exempt';
     G.militaryLeft = 0;
+    // 상무 복무 중 특례를 받으면 원래 소속팀으로 돌아온다
+    if (wasSangmu && G.sangmuPrev) { G.team = G.sangmuPrev; G.sangmuPrev = null; G.cur = 'KRW'; }
     rows.push(row('병역', '병역특례 부여', 'gold'));
   }
+  if (!G.intlCareer) G.intlCareer = { games: 0, medals: {}, comps: [] };
+  if (!G.intlCareer.medals) G.intlCareer.medals = {};
+  if (medal) G.intlCareer.medals[medal] = (G.intlCareer.medals[medal] || 0) + 1;
+  if (!G.intlCareer.comps) G.intlCareer.comps = [];
+  G.intlCareer.comps.push({ key: T.key, name: comp.name, year: T.year, placement: placement });
+  save();
 }
-
-function bindNational(ev) {
-  const holder = $('#nbtn');
-  holder.innerHTML = '<button class="btn" id="join">대표팀 합류</button><button class="btn ghost" id="pass">이번엔 사양</button>';
-  $('#join').onclick = () => {
-    G.national = true;
+/* 경기 결과 시트를 닫은 뒤 — 다음 경기 또는 대회 요약 */
+function advanceIntlFlow() {
+  const T = G.intlTour;
+  if (!T) { finishAction(); return; }
+  if (!T.done) {
+    setTimeout(() => startIntlNextMatch(), 380);
+    return;
+  }
+  const summary = {
+    key: T.key, name: T.name, year: T.year, placement: T.placement, medal: T.medal,
+    matches: T.matches.slice(),
+    wins: T.matches.filter(m => m.w).length, losses: T.matches.filter(m => !m.w).length
+  };
+  G.intlTour = null;
+  pushPending({ type: 'intlResult', data: { summary: summary } });
+  save();
+  render();
+}
+function intlResultHTML(s) {
+  if (!s) return '<div class="evscreen"><div class="evhead"><h2>대회 <em>종료</em></h2></div><div id="intlbtn"></div></div>';
+  const medal = s.medal;
+  const placeTxt = { '금': '금메달', '은': '은메달', '동': '동메달', '4위': '4위', '조별리그 탈락': '조별리그 탈락' }[s.placement] || '본선 진출';
+  const head = medal === '금' ? '🥇 금메달' : medal === '은' ? '🥈 은메달' : medal === '동' ? '🥉 동메달' : placeTxt;
+  const rows = s.matches.map(m =>
+    row(intlStageName(s.key, m.stage), (m.w ? '승 ' : '패 ') + m.my + '–' + m.opp + ' · ' + esc(m.name), m.w ? 'up' : 'down')
+  ).join('');
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">' + s.year + ' ' + esc(s.name) + '</div>' +
+    '<h2>' + esc(s.name) + ' <em>' + head + '</em></h2>' +
+    '<p>' + esc(s.name) + ' 일정을 마쳤습니다.<br>' + s.wins + '승 ' + s.losses + '패 · 최종 ' + placeTxt + '</p></div>' +
+    '<div class="section">' +
+    '<div class="sec-head"><h2>경기 결과</h2><div class="ov">' + (s.wins + s.losses) + '경기</div></div>' +
+    rows +
+    '</div>' +
+    '<div id="intlbtn" style="margin-top:18px"></div>' +
+    '</div>';
+}
+function bindIntlResult(ev) {
+  const holder = $('#intlbtn');
+  if (!holder) return;
+  const more = G.intlQueue && G.intlQueue.length;
+  holder.innerHTML = '<button class="btn" id="intlcont">' + (more ? '다음 국제대회' : '계속') + '</button>';
+  $('#intlcont').onclick = () => {
     G.pending.shift();
     save();
     UI.screen = 'hub';
     render();
-    setTimeout(() => {
-      const evt = intlEvent();
-      const o = pick(intlOpponents());
-      startMatch('intl', {
-        opp: { name: o.name, short: o.short, rating: o.rating, players: oppPlayers(6, true) },
-        title: '국가대표 · ' + evt.name, noAdvance: true, intlEvent: evt
-      });
-    }, 260);
+    if (more) setTimeout(() => startNextIntlComp(), 300);
+  };
+}
+function intlResumeHTML() {
+  const T = G.intlTour;
+  const name = T ? T.name : '국가대표';
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">국가대표 · 진행 중</div>' +
+    '<h2>' + esc(name) + '</h2>' +
+    '<p>진행 중인 국가대표 일정이 있습니다. 이어서 경기를 치릅니다.</p></div>' +
+    '<div id="intlbtn" style="margin-top:18px"></div></div>';
+}
+function bindIntlResume(ev) {
+  const holder = $('#intlbtn');
+  if (!holder) return;
+  holder.innerHTML = '<button class="btn" id="intlgo">이어서 경기</button>';
+  $('#intlgo').onclick = () => {
+    G.pending.shift();
+    save();
+    UI.screen = 'hub';
+    render();
+    setTimeout(() => { if (G.intlTour && !G.intlTour.done) startIntlNextMatch(); else advanceIntlFlow(); }, 260);
+  };
+}
+
+function bindNational(ev) {
+  const data = (ev && ev.data) || {};
+  const holder = $('#nbtn');
+  if (!holder) return;
+  holder.innerHTML = '<button class="btn" id="join">대표팀 합류</button><button class="btn ghost" id="pass">이번엔 사양</button>';
+  $('#join').onclick = () => {
+    const year = data.year || seasonYear();
+    const comps = (data.comps && data.comps.length) ? data.comps.slice() : intlCompsForYear(year, curNat().code);
+    G.national = true;
+    G.pending.shift();
+    G.intlYear = year;
+    G.intlQueue = comps;
+    if (!G.intlCareer) G.intlCareer = { games: 0, medals: {}, comps: [] };
+    if (!G.intlTour) G.intlTour = null;
+    save();
+    UI.screen = 'hub';
+    render();
+    setTimeout(() => startNextIntlComp(), 280);
   };
   $('#pass').onclick = () => {
     G.pending.shift();
@@ -4514,6 +5124,7 @@ function teamFlow() {
   if (G.collegeName) arr.push(G.collegeName);
   if (G.stage === 'retired' && G.team && G.team.name) arr.push(G.team.name);
   else if (G.draft && G.team && G.team.name) arr.push(G.team.name);
+  if (G.national) arr.push(curNat().name + ' 대표팀');
   const out = [];
   arr.forEach(x => { if (out[out.length - 1] !== x) out.push(x); });
   return out.join(' → ');
@@ -4549,7 +5160,10 @@ function retireHTML() {
     row('MVP / 베스트7', mvp + '회 / ' + b7 + '회', 'gold') +
     row('최고 연봉', wonText(G.maxSalary), 'gold') +
     row('통산 자산', wonText(G.assets)) +
-    row('국가대표', (G.national ? '발탁' : '—') + (G.nationalGames ? ' · ' + G.nationalGames + '경기' : '')) +
+    row('국가대표', (G.national ? '발탁' : '—') + (G.nationalGames ? ' · ' + G.nationalGames + '경기' : '') +
+      (G.intlCareer && G.intlCareer.medals && (G.intlCareer.medals['금'] || G.intlCareer.medals['은'] || G.intlCareer.medals['동'])
+        ? ' · 금 ' + (G.intlCareer.medals['금'] || 0) + ' 은 ' + (G.intlCareer.medals['은'] || 0) + ' 동 ' + (G.intlCareer.medals['동'] || 0)
+        : '')) +
     row('최고 종합 능력', Math.round(c.peak)) +
     '</div></div>' +
     (awards ? '<div class="shelf" style="margin-top:12px">' + awards + '</div>' : '') +
