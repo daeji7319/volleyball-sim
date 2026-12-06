@@ -936,7 +936,7 @@ function oppPlayers(n, foreign) {
 
 function chooseOpponent(kind) {
   if (kind === 'hs-league' || kind === 'hs-cup') {
-    const o = pick(HS_RIVALS);
+    const o = HS_RIVALS[detIndex(HS_RIVALS.length, 1)];
     return { name: o.name, short: o.short, rating: o.rating + (G.yearIndex - 1) * 3, players: oppPlayers(6, false) };
   }
   if (kind === 'intl') {
@@ -946,12 +946,20 @@ function chooseOpponent(kind) {
   if (kind === 'os-league' || kind === 'os-cup') {
     const L = leagueOf();
     const pool = L.teams.filter(t => t.name !== G.team.name);
-    const o = pick(pool.length ? pool : L.teams);
+    const arr = pool.length ? pool : L.teams;
+    const o = arr[detIndex(arr.length, 3)];
     return { name: o.name, short: o.short, rating: o.rating + (G.season.m % 3), players: oppPlayers(6, true) };
   }
   const pool = PRO_TEAMS.filter(t => t.name !== G.team.name);
-  const o = pick(pool);
-  return { name: o.name, short: o.short, rating: o.rating + rnd(-2, 2), players: oppPlayers(6, false) };
+  const o = pool[detIndex(pool.length, 2)];
+  return { name: o.name, short: o.short, rating: o.rating + (G.season.m % 3) - 1, players: oppPlayers(6, false) };
+}
+
+function detIndex(n, salt) {
+  const s = G.name + '|' + G.turn + '|' + G.yearIndex + '|' + G.proYear + '|' + G.career.m + '|' + salt;
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100000;
+  return h % n;
 }
 
 function rallyP() {
@@ -1361,7 +1369,8 @@ function draftTier() {
   if (score >= 74) return { n: 3, txt: '1라운드 4순위', salary: 36000000, rank: 4 };
   if (score >= 66) return { n: 4, txt: '2라운드', salary: 30000000, rank: 8 };
   if (score >= 58) return { n: 5, txt: '3라운드', salary: 26000000, rank: 13 };
-  return { n: 6, txt: '낙방', salary: 22000000, rank: 0 };
+  if (score >= 50) return { n: 6, txt: '수련선수 계약', salary: 24000000, rank: 20 };
+  return { n: 7, txt: '낙방', salary: 22000000, rank: 0 };
 }
 
 function draftHTML() {
@@ -1380,7 +1389,7 @@ function draftHTML() {
       '</div>');
   }
   if (tier.rank > 5) {
-    board.push('<div class="dpick me"><span class="dn">' + tier.rank + '</span><span class="dwho">' + esc(G.name) + '</span><span class="dteam">' + (tier.rank ? teams[tier.rank % teams.length].short : '미지명') + '</span></div>');
+    board.push('<div class="dpick me"><span class="dn">' + tier.rank + '</span><span class="dwho">' + esc(G.name) + '</span><span class="dteam">' + (tier.rank ? teams[0].short : '미지명') + '</span></div>');
   }
 
   const ov = Math.round(overall());
@@ -1417,7 +1426,8 @@ function bindDraft(ev) {
     const teams = PRO_TEAMS.slice().sort((a, b) => a.rating - b.rating);
     let team;
     if (tier.rank > 0) {
-      team = teams[Math.min(tier.rank - 1, teams.length - 1)];
+      const idx = tier.rank >= 8 ? 0 : Math.max(0, tier.rank - 1);
+      team = teams[idx];
       G.team = { name: team.name, short: team.short, rating: team.rating, country: 'KR', leagueKey: 'KR', league: 'V-리그' };
       G.cur = 'KRW';
     } else {
@@ -1553,8 +1563,7 @@ function careerGrade() {
   if (score >= 112) g = 'S';
   else if (score >= 92) g = 'A';
   else if (score >= 72) g = 'B';
-  else if (score >= 52) g = 'C';
-  else g = 'D';
+  else g = 'C';
   return { g: g, score: Math.round(score) };
 }
 
