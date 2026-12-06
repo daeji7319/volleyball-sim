@@ -237,11 +237,43 @@ function matchProb(ra, rb) {
   return clamp(0.5 + (ra - rb) / 62, 0.10, 0.90);
 }
 
+/* 한 세트 점수 [이긴 팀, 진 팀] — 실제 배구처럼 대부분 25:18~23, 일부 25:15~17, 일부 듀스.
+   25:6 같은 큰 점수차는 거의 나오지 않게 한다. five=true면 15점제 5세트. */
+function simSetLine(five) {
+  const r = Math.random();
+  if (five) {
+    if (r < 0.62) return [15, 10 + Math.floor(Math.random() * 4)];      // 15:10~13
+    if (r < 0.80) return [15, 8 + Math.floor(Math.random() * 2)];       // 15:8~9
+    if (r < 0.96) { const d = 14 + Math.floor(Math.random() * 3); return [d + 2, d]; } // 듀스
+    return [15, 5 + Math.floor(Math.random() * 3)];
+  }
+  if (r < 0.60) return [25, 18 + Math.floor(Math.random() * 6)];        // 25:18~23
+  if (r < 0.78) return [25, 15 + Math.floor(Math.random() * 3)];        // 25:15~17
+  if (r < 0.94) { const d = 24 + Math.floor(Math.random() * 3); return [d + 2, d]; } // 26:24~28:26
+  return [25, 10 + Math.floor(Math.random() * 6)];                      // 드물게 큰 점수차
+}
+
+/* 경기 결과(세트 승수) + 세트별 점수 */
 function simMatchSets(pA) {
   const aWins = Math.random() < pA;
   const r = Math.random();
-  const loser = r < 0.33 ? 0 : r < 0.72 ? 1 : 2;
-  return aWins ? [3, loser] : [loser, 3];
+  const lose = r < 0.30 ? 0 : r < 0.70 ? 1 : 2;
+  const aw = aWins ? 3 : lose;
+  const bw = aWins ? lose : 3;
+  const out = [aw, bw];
+  const seq = [];
+  for (let i = 0; i < aw; i++) seq.push(true);
+  for (let i = 0; i < bw; i++) seq.push(false);
+  for (let i = seq.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = seq[i]; seq[i] = seq[j]; seq[j] = t;
+  }
+  seq[seq.length - 1] = aWins;   // 마지막 세트는 승자가 가져간다
+  out.lines = seq.map((aWin, idx) => {
+    const line = simSetLine(idx === 4);
+    return aWin ? line : [line[1], line[0]];
+  });
+  return out;
 }
 
 /* 상대 팀끼리의 시리즈를 빠르게 시뮬레이션 (내 경기가 아닌 포스트시즌 대진) */
@@ -260,7 +292,20 @@ function simSeries(a, b, need) {
 function myGameLine(win, oppRating) {
   const p = G.pos;
   const ov = overall();
-  const attBase = { OH: 30, OP: 34, MB: 15, S: 4, L: 0 }[p];
+  /* 리베로: 공격·서브·블로킹·득점 없음 → 리시브 효율/정확 · 디그/수비 성공률만 */
+  if (p === 'L') {
+    const rcv = Math.max(4, Math.round((20 + Math.random() * 10 + (ov - 55) * 0.12) * (win ? 1.03 : 0.97)));
+    const rcvOk = Math.round(rcv * clamp(0.44 + (ov - 55) * 0.0048 + (win ? 0.03 : -0.02), 0.22, 0.78));
+    const rcvErr = Math.round(rcv * clamp(0.10 - (ov - 55) * 0.0016, 0.02, 0.16) * (win ? 0.85 : 1.2));
+    const digTry = Math.max(3, Math.round((11 + Math.random() * 6 + (ov - 55) * 0.08) * (win ? 1.04 : 0.96)));
+    const dig = Math.round(digTry * clamp(0.55 + (ov - 55) * 0.005 + (win ? 0.04 : -0.04) - (oppRating - 70) * 0.0015, 0.28, 0.88));
+    return {
+      att: 0, atkW: 0, blk: 0, ace: 0, pts: 0, setTry: 0, setOk: 0, setPct: 0,
+      dig: dig, digTry: digTry, rcv: rcv, rcvOk: rcvOk, rcvErr: rcvErr,
+      recvEff: Math.round(((rcvOk - rcvErr) / rcv) * 1000) / 10
+    };
+  }
+  const attBase = { OH: 30, OP: 34, MB: 15, S: 4 }[p] || 0;
   const att = Math.max(0, Math.round(attBase * (0.82 + ov / 170) * (0.88 + Math.random() * 0.24)));
   const rate = clamp(0.33 + (ov - 55) * 0.0045 + (win ? 0.03 : -0.02) - (oppRating - 70) * 0.0012, 0.18, 0.66);
   const atkW = Math.round(att * rate);
@@ -272,8 +317,14 @@ function myGameLine(win, oppRating) {
   const dig = Math.max(0, Math.round(digBase * (0.8 + Math.random() * 0.45) + (ov - 55) * 0.05));
   let ace = 0;
   if (p !== 'L') ace = Math.random() < clamp(0.22 + (G.stats.serve - 50) * 0.006, 0.05, 0.5) ? (Math.random() < 0.25 ? 2 : 1) : 0;
-  else ace = Math.random() < 0.05 ? 1 : 0;
-  return { att: att, atkW: atkW, dig: dig, blk: blk, ace: ace, pts: atkW + blk + ace };
+  /* 세터: 토스로 공격수를 살린 횟수(세트 성공)와 성공률 */
+  let setTry = 0, setOk = 0, setPct = 0;
+  if (p === 'S') {
+    setTry = Math.max(10, Math.round((58 + Math.random() * 22 + (ov - 55) * 0.3) * (win ? 1.02 : 0.96)));
+    setOk = Math.round(setTry * clamp(0.44 + (ov - 55) * 0.004 + (win ? 0.03 : -0.03), 0.26, 0.7));
+    setPct = Math.round((setOk / setTry) * 1000) / 10;
+  }
+  return { att: att, atkW: atkW, dig: dig, blk: blk, ace: ace, pts: atkW + blk + ace, setTry: setTry, setOk: setOk, setPct: setPct };
 }
 
 /* 정규리그 전체 시뮬레이션 → 최종 순위표 + 개인 기록 + 하이라이트 */
@@ -291,7 +342,7 @@ function simRegularSeason() {
   }));
   const sched = buildSchedule(teams.length, cfg.games);
   const gamesLog = [];
-  const rec = { pts: 0, att: 0, atkW: 0, dig: 0, blk: 0, ace: 0 };
+  const rec = { pts: 0, att: 0, atkW: 0, dig: 0, blk: 0, ace: 0, rcv: 0, rcvOk: 0, rcvErr: 0, digTry: 0, setTry: 0, setOk: 0 };
 
   for (let s = 0; s < sched.length; s++) {
     const a = sched[s][0], b = sched[s][1];
@@ -315,9 +366,16 @@ function simRegularSeason() {
       const mySets = mine ? sc[0] : sc[1];
       const oppSets = mine ? sc[1] : sc[0];
       const line = myGameLine(mySets > oppSets, rows[oppIdx].rating);
-      gamesLog.push({ o: rows[oppIdx].name, my: mySets, opp: oppSets, w: mySets > oppSets, pts: line.pts });
+      gamesLog.push({
+        o: rows[oppIdx].name, my: mySets, opp: oppSets, w: mySets > oppSets, pts: line.pts,
+        dig: line.dig || 0, rcvOk: line.rcvOk || 0, rcv: line.rcv || 0, recvEff: line.recvEff || 0,
+        setOk: line.setOk || 0, setTry: line.setTry || 0, setPct: line.setPct || 0,
+        scoreTxt: sc.lines ? sc.lines.map(l => l[0] + ':' + l[1]).join(' ') : ''
+      });
       rec.pts += line.pts; rec.att += line.att; rec.atkW += line.atkW;
       rec.dig += line.dig; rec.blk += line.blk; rec.ace += line.ace;
+      rec.rcv += line.rcv || 0; rec.rcvOk += line.rcvOk || 0; rec.rcvErr += line.rcvErr || 0; rec.digTry += line.digTry || 0;
+      rec.setTry += line.setTry || 0; rec.setOk += line.setOk || 0;
     }
   }
 
@@ -338,15 +396,30 @@ function simRegularSeason() {
   };
   result.avg = result.my.m ? Math.round(rec.pts / result.my.m * 10) / 10 : 0;
   result.atkPct = rec.att ? Math.round(rec.atkW / rec.att * 1000) / 10 : 0;
+  // 리베로용 집계 — 리시브 효율(%) · 리시브 정확(개) · 디그 성공(개) · 디그/수비 성공률(%)
+  result.recvEff = rec.rcv ? Math.round(((rec.rcvOk - rec.rcvErr) / rec.rcv) * 1000) / 10 : 0;
+  result.digPct = rec.digTry ? Math.round(rec.dig / rec.digTry * 1000) / 10 : 0;
+  result.setPct = rec.setTry ? Math.round(rec.setOk / rec.setTry * 1000) / 10 : 0;
+  // 득점이 없는 리베로는 리시브·디그로 기여도를 환산한다
+  result.recScore = G.pos === 'L' ? Math.round(rec.dig * 0.5 + rec.rcvOk * 0.35) : rec.pts;
   return result;
 }
 
 function seasonHighlights(games, rank) {
   const hl = [];
   if (!games.length) return hl;
-  const byPts = games.slice().sort((a, b) => b.pts - a.pts);
-  const best = byPts[0];
-  hl.push({ ic: '🔥', t: '최다 득점 ' + best.pts + '점', d: 'vs ' + best.o + ' · ' + best.pts + '득점 · 세트 ' + best.my + '-' + best.opp });
+  if (G.pos === 'L') {
+    const byDig = games.slice().sort((a, b) => (b.dig || 0) - (a.dig || 0));
+    const bd = byDig[0];
+    if (bd && bd.dig) hl.push({ ic: '🧤', t: '한 경기 최다 디그 ' + bd.dig + '개', d: 'vs ' + bd.o + ' · 디그 ' + bd.dig + '개 · ' + (bd.scoreTxt || ('세트 ' + bd.my + '-' + bd.opp)) });
+    const byRcv = games.slice().sort((a, b) => (b.rcvOk || 0) - (a.rcvOk || 0));
+    const br = byRcv[0];
+    if (br && br.rcvOk) hl.push({ ic: '🎯', t: '리시브 정확 ' + br.rcvOk + '개', d: 'vs ' + br.o + ' · 리시브 효율 ' + br.recvEff + '%' });
+  } else {
+    const byPts = games.slice().sort((a, b) => b.pts - a.pts);
+    const best = byPts[0];
+    hl.push({ ic: '🔥', t: '최다 득점 ' + best.pts + '점', d: 'vs ' + best.o + ' · ' + best.pts + '득점 · ' + (best.scoreTxt || ('세트 ' + best.my + '-' + best.opp)) });
+  }
   let cur = 0, max = 0;
   games.forEach(g => { if (g.w) { cur++; if (cur > max) max = cur; } else cur = 0; });
   if (max >= 3) hl.push({ ic: '📈', t: max + '연승 질주', d: '시즌 최장 연승 기록' });
@@ -379,6 +452,17 @@ function applySeasonResult(res) {
   G.career.l += res.my.l;
   G.season.pts += res.rec.pts;
   G.career.pts += res.rec.pts;
+  // 리베로 기록 누적 (리베로가 아니어도 수비 집계는 쌓아 둔다)
+  ['rcv', 'rcvOk', 'rcvErr', 'dig', 'digTry'].forEach(k => {
+    const v = res.rec[k] || 0;
+    G.season[k] = (G.season[k] || 0) + v;
+    G.career[k] = (G.career[k] || 0) + v;
+  });
+  ['setTry', 'setOk'].forEach(k => {
+    const v = res.rec[k] || 0;
+    G.season[k] = (G.season[k] || 0) + v;
+    G.career[k] = (G.career[k] || 0) + v;
+  });
 
   // 시즌을 치를수록 쌓이는 피로와 부상 위험
   G.fatigue = clamp(G.fatigue + res.my.m * 0.55 + rnd(-2, 2), 0, 100);
@@ -393,7 +477,7 @@ function applySeasonResult(res) {
     if (add) G.stats[k] = clamp(G.stats[k] + add, 1, 99);
   }
 
-  const gain = Math.round(clamp((res.my.w / Math.max(1, res.my.m)) * 7 + res.rec.pts / 130, 0, 12));
+  const gain = Math.round(clamp((res.my.w / Math.max(1, res.my.m)) * 7 + (res.recScore || res.rec.pts) / 130, 0, 12));
   if (gain) G.popularity = clamp(G.popularity + gain, 0, 100);
 
   G.season.po = buildPostseason(res);
@@ -519,8 +603,26 @@ const PLAYS = {
   OP: ['백어택을 통렬하게 꽂습니다', '오른쪽에서 내려찍는 강타', '오포짓 특유의 각도를 만듭니다', '블로커 위로 넘기는 터치아웃'],
   MB: ['속공을 빠르게 내려찍습니다', '퀵오픈이 그대로 통합니다', '이동 공격으로 블로커를 흔듭니다', '원블로킹으로 상대 공격을 막아냅니다'],
   S: ['세트 플레이로 상대 블로킹을 흔듭니다', '절묘한 덤프로 빈자리를 찌릅니다', '2차 공격으로 흐름을 바꿉니다', '블로킹에 가담해 길을 막습니다'],
-  L: ['몸을 날려 디그를 성공시킵니다', '정확한 리시브로 공격의 발판을 만듭니다', '상대 강타를 온몸으로 받아냅니다', '코트를 가로지르는 수비로 랠리를 살립니다']
+  L: ['몸을 날려 디그를 성공시킵니다', '정확한 리시브로 공격의 발판을 만듭니다', '상대 강타를 온몸으로 받아냅니다', '코트를 가로지르는 수비로 랠리를 살립니다',
+    '2단 커버로 흔들린 공을 세터에게 연결합니다', '후위 라인에서 어택 커버를 완벽하게 소화합니다']
 };
+/* 리베로는 서브·스파이크·블로킹으로 점수를 낼 수 없다 — 수비로 랠리를 살린 팀 득점으로만 중계한다 */
+const LIBERO_RALLY_LINES = [
+  '완벽한 리시브 → 세터 머리 위로, 팀 공격이 터집니다',
+  '몸을 날린 디그! 2단 커버로 연결해 랠리를 살립니다',
+  '상대 강타를 정면으로 받아내며 역습의 발판을 만듭니다',
+  '코트를 가로지르는 수비 → 세터가 정확히 연결합니다',
+  '연타 페인트를 미리 읽고 2단 커버로 받아냅니다',
+  '후위 라인을 지키고 어택 커버까지 소화합니다'
+];
+const OPP_PLAYS_L = [
+  '상대 ${n}의 강타가 ${me}의 리시브를 뚫고 코트에 떨어집니다',
+  '상대 ${n}의 페인트에 ${me}가 손을 대지 못했습니다',
+  '상대 서브가 ${me}의 리시브를 흔들어 공격이 무너졌습니다',
+  '상대 ${n}의 시간차에 우리 블로킹이 늦었습니다',
+  '우리 팀 세트가 흔들리며 범실이 나옵니다',
+  '상대 ${n}의 강타가 디그 손끝을 스치고 아웃됩니다'
+];
 const LEFT_LINES = [
   '왼손잡이 특유의 날카로운 크로스! 블로커가 손을 대지 못합니다',
   '왼손 각도에서 떨어지는 페인트! 수비가 미처 반응하지 못합니다',
@@ -581,15 +683,16 @@ const TACTICS = {
     { id: 'block', name: '블로킹 가담', stat: 'block', base: .40, slope: .0068, risk: 'safe', riskTxt: '안정', pop: .7,
       desc: '앞으로 나가 블로킹에 가담', win: '세터의 블로킹이 상대 공격을 막았습니다!', fail: '블로킹이 늦었습니다.' }
   ],
+  /* 리베로 전용 — 서브·블로킹·스파이크 선택지 없음. 수비·리시브·커버 4종만 */
   L: [
-    { id: 'dig', name: '디그 → 역습', stat: 'receive', base: .52, slope: .0062, risk: 'safe', riskTxt: '안정', pop: .9,
-      desc: '몸을 던져 받아내고 역습으로', win: '디그가 살아나며 역습 득점!', fail: '디그가 손끝을 벗어났습니다.' },
-    { id: 'receive', name: '정확한 리시브', stat: 'receive', base: .60, slope: .0055, risk: 'safe', riskTxt: '안정', pop: .6,
-      desc: '흔들림 없이 리시브를 올립니다', win: '완벽한 리시브로 공격이 살아났습니다!', fail: '리시브가 네트 쪽으로 흔들렸습니다.' },
-    { id: 'read', name: '블로킹 리드', stat: 'mental', base: .44, slope: .0068, risk: 'mid', riskTxt: '변칙', pop: 1,
-      desc: '상대 공격 방향을 읽어 수비진을 배치', win: '읽어낸 방향으로 수비가 붙어 막아냈습니다!', fail: '상대가 각도를 바꿔버렸습니다.' },
-    { id: 'serve', name: '서브 노리기', stat: 'serve', base: .33, slope: .0078, risk: 'risk', riskTxt: '도박', pop: 1.5,
-      desc: '서브로 상대 리듬을 끊습니다', win: '서브가 상대 리시브를 무너뜨렸습니다!', fail: '서브가 아웃되었습니다.' }
+    { id: 'front', name: '정면 리시브 · 세터 머리 위로', stat: 'receive', base: .60, slope: .0055, risk: 'safe', riskTxt: '안정', pop: .7,
+      desc: '흔들림 없이 리시브를 세터 머리 위로 올립니다', win: '정면 리시브가 세터 머리 위로 정확히 올라갔습니다!', fail: '리시브가 네트 쪽으로 흔들려 공격이 무너졌습니다.' },
+    { id: 'dig', name: '크로스 강타 몸 날려 디그', stat: 'receive', base: .50, slope: .0064, risk: 'mid', riskTxt: '승부수', pop: 1.2,
+      desc: '코트를 가로질러 몸을 던져 받아냅니다', win: '몸을 던진 디그가 살아나며 역습으로 이어집니다!', fail: '디그가 손끝을 벗어나 코트에 떨어졌습니다.' },
+    { id: 'cover', name: '연타 페인트 예측 · 2단 커버', stat: 'mental', base: .46, slope: .0068, risk: 'mid', riskTxt: '변칙', pop: 1.0,
+      desc: '상대 페인트를 읽고 2단 커버로 받아냅니다', win: '예측한 자리로 2단 커버가 붙어 랠리를 살렸습니다!', fail: '상대가 각도를 바꿔 커버가 비었습니다.' },
+    { id: 'backline', name: '후위 라인 수비 · 어택 커버', stat: 'receive', base: .56, slope: .0058, risk: 'safe', riskTxt: '안정', pop: .8,
+      desc: '후위 라인을 지키며 어택 커버까지 소화합니다', win: '후위 라인 수비가 완벽했습니다. 어택 커버까지 이어집니다!', fail: '후위 라인이 뚫리며 상대 공격이 꽂혔습니다.' }
   ]
 };
 
@@ -639,6 +742,11 @@ function load() {
     if (!g.clutchStat) g.clutchStat = { n: 0, w: 0 };
     if (!g.career) g.career = { m: 0, w: 0, l: 0, pts: 0, awards: [], peak: 0 };
     if (!g.career.awards) g.career.awards = [];
+    // 리베로 기록(리시브·디그) 누적 필드
+    ['rcv', 'rcvOk', 'rcvErr', 'dig', 'digTry'].forEach(k => { if (g.career[k] == null) g.career[k] = 0; });
+    ['rcv', 'rcvOk', 'rcvErr', 'dig', 'digTry'].forEach(k => { if (g.season[k] == null) g.season[k] = 0; });
+    ['setTry', 'setOk'].forEach(k => { if (g.career[k] == null) g.career[k] = 0; });
+    ['setTry', 'setOk'].forEach(k => { if (g.season[k] == null) g.season[k] = 0; });
     let migrated = false;
     // v1 세이브: 34세/10년 고정 은퇴가 걸려 있던 진행을 새 규칙(만 45세 상한)으로 이어서 뛴다
     if ((g.v || 1) < 2) {
@@ -700,8 +808,8 @@ function newGame(name, posKey, hand, school) {
     fatigue: 10, injuryRisk: 3, injuryOut: 0,
     team: hsTeamByShort(school),
     salary: 0, assets: 0, maxSalary: 0, popularity: 6, adapt: 100,
-    season: { m: 0, w: 0, pts: 0, titles: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null },
-    career: { m: 0, w: 0, l: 0, pts: 0, awards: [], peak: 0 },
+    season: { m: 0, w: 0, pts: 0, titles: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null },
+    career: { m: 0, w: 0, l: 0, pts: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, awards: [], peak: 0 },
     trophy: { cup: 0, league: 0, intl: 0 },
     national: false, nationalGames: 0,
     draft: null, pending: [], transferYear: 0,
@@ -772,13 +880,52 @@ function perfScore() {
   if (!s || !s.m) return 0;
   const wr = s.w / s.m;
   const ov = clamp((overall() - 45) / 45, 0, 1);
-  const pt = clamp(s.pts / (s.m * 11), 0, 1);
+  let pt;
+  if (G.pos === 'L') {
+    /* 리베로: 득점이 없으므로 리시브 효율·디그 성공률로 경기 기여도를 잡는다 */
+    const sl = seasonLibero();
+    pt = clamp(0.34 + (sl.eff - 40) / 90 + (sl.digPct - 55) / 220, 0, 1);
+  } else if (G.pos === 'S') {
+    /* 세터: 토스 성공률과 득점을 함께 본다 */
+    const ss = seasonSetter();
+    pt = clamp(0.30 + (ss.setPct - 42) / 90 + s.pts / (s.m * 120), 0, 1);
+  } else {
+    pt = clamp(s.pts / (s.m * 11), 0, 1);
+  }
   return clamp(wr * 0.44 + ov * 0.44 + pt * 0.12, 0, 1);
 }
 function winRate() {
   const c = G.career;
   if (!c.m) return 0;
   return c.w / c.m;
+}
+/* 리시브 효율 = (정확 − 범실) / 시도 */
+function effPct(ok, err, att) { return att ? Math.round(((ok - err) / att) * 1000) / 10 : 0; }
+function pctOf(a, b) { return b ? Math.round((a / b) * 1000) / 10 : 0; }
+function seasonLibero() {
+  const s = G.season || {};
+  return {
+    rcv: s.rcv || 0, rcvOk: s.rcvOk || 0,
+    eff: effPct(s.rcvOk || 0, s.rcvErr || 0, s.rcv || 0),
+    dig: s.dig || 0, digPct: pctOf(s.dig || 0, s.digTry || 0)
+  };
+}
+function seasonSetter() {
+  const s = G.season || {};
+  return { setTry: s.setTry || 0, setOk: s.setOk || 0, setPct: pctOf(s.setOk || 0, s.setTry || 0) };
+}
+function careerLibero() {
+  const c = G.career || {};
+  return {
+    rcv: c.rcv || 0, rcvOk: c.rcvOk || 0,
+    eff: effPct(c.rcvOk || 0, c.rcvErr || 0, c.rcv || 0),
+    dig: c.dig || 0, digPct: pctOf(c.dig || 0, c.digTry || 0)
+  };
+}
+/* 득점 대신 리시브·디그로 환산한 커리어 공헌도 (수상·인기·등급 계산용) */
+function careerEquivPts() {
+  if (G.pos !== 'L') return G.career.pts || 0;
+  return Math.round((G.career.dig || 0) * 0.5 + (G.career.rcvOk || 0) * 0.35);
 }
 
 /* ------------------------------ save helpers ------------------------------ */
@@ -854,6 +1001,14 @@ function endOfYear() {
     colYear: G.colYear,
     proYear: G.proYear,
     m: s.m, w: s.w, pts: s.pts,
+    isL: G.pos === 'L',
+    isS: G.pos === 'S',
+    setPct: lg ? (lg.setPct || 0) : 0,
+    setOk: lg && lg.rec ? (lg.rec.setOk || 0) : 0,
+    recvEff: lg ? (lg.recvEff || 0) : 0,
+    rcvOk: lg && lg.rec ? (lg.rec.rcvOk || 0) : 0,
+    digs: lg && lg.rec ? (lg.rec.dig || 0) : 0,
+    digPct: lg ? (lg.digPct || 0) : 0,
     perf: Math.round(perf * 100),
     awards: awards,
     popGain: popGain,
@@ -871,7 +1026,7 @@ function endOfYear() {
     poTxt: poTxt
   };
 
-  G.season = { m: 0, w: 0, pts: 0, titles: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null }; G.turn = 0;
+  G.season = { m: 0, w: 0, pts: 0, titles: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null }; G.turn = 0;
   pushPending({ type: 'season', data: summary });
 
   if (G.stage === 'hs') {
@@ -954,17 +1109,22 @@ function agingText(a) {
   return parts.join(' · ');
 }
 
-/* 34세 이상 + 기량 하락/저조한 활약이면 구단이 은퇴를 권유 */
+/* 34세 이상 + 기량 하락/저조한 활약이면 구단이 은퇴를 권유
+   V-리그·실업·해외 모두 stage==='pro'로 같은 흐름을 타므로 어느 경로에서든 동일하게 적용된다. */
 function retireReason() {
   if (G.stage !== 'pro') return null;
   if (G.age < 34) return null;
   const ov = overall();
   const peak = Math.max(G.career.peak || 0, ov);
   const drop = Math.round(peak - ov);
-  if (ov <= 58) return { reason: 'low', drop: drop, ov: Math.round(ov), peak: Math.round(peak) };
-  if (drop >= 12) return { reason: 'drop', drop: drop, ov: Math.round(ov), peak: Math.round(peak) };
-  if (G.age >= 38 && drop >= 6) return { reason: 'age', drop: drop, ov: Math.round(ov), peak: Math.round(peak) };
-  if (G.age >= 36 && (G.lastPerf || 0) < 0.38) return { reason: 'slump', drop: drop, ov: Math.round(ov), peak: Math.round(peak) };
+  const teamLevel = (G.team && G.team.rating) || 70;
+  const mk = reason => ({ reason: reason, drop: drop, ov: Math.round(ov), peak: Math.round(peak) });
+  if (ov <= 58) return mk('low');
+  if (G.age >= 40) return mk('age');            // 40세 이상은 매 시즌 구단이 현역 정리를 제안
+  if (drop >= 12) return mk('drop');
+  if (G.age >= 38 && drop >= 6) return mk('age');
+  if (G.age >= 36 && (G.lastPerf || 0) < 0.38) return mk('slump');
+  if (G.age >= 35 && ov + 3 < teamLevel && (G.lastPerf || 0) < 0.5) return mk('low');
   return null;
 }
 
@@ -973,6 +1133,11 @@ function veteranSalary(ov, kind) {
   if (kind === 'pro') {
     const s = Math.max(base * 0.72, ov * 1000000 * 0.75);
     return Math.min(120000000, Math.max(24000000, Math.round(s / 1000000) * 1000000));
+  }
+  if (kind === 'ovs') {
+    // 해외 리그는 현지 통화 그대로 — 기존 연봉의 75% 수준
+    const s = Math.max(base * 0.75, 250000);
+    return Math.round(s / 1000) * 1000;
   }
   const s = Math.min(base * 0.4, 45000000);
   return Math.max(16000000, Math.round(s / 1000000) * 1000000);
@@ -1001,6 +1166,19 @@ function veteranOffers() {
       kind: 'semi', team: team, leagueLabel: '실업', teamObj: semiTeamObj(team),
       salary: veteranSalary(ov, 'semi')
     });
+  }
+  /* 해외 리그 소속이면 같은 리그의 다른 구단 제안도 받는다 */
+  if (isOverseas() && G.age <= 42 && perf >= 0.3) {
+    const LG = leagueOf();
+    if (LG) {
+      const pool = LG.teams.filter(t => t.name !== G.team.name).sort((a, b) => a.rating - b.rating);
+      const team = pool[0] || LG.teams[0];
+      out.push({
+        kind: 'ovs', team: team, leagueLabel: LG.name + ' · ' + LG.country,
+        teamObj: { name: team.name, short: team.short, rating: team.rating, country: LG.key, leagueKey: LG.key, league: LG.name },
+        salary: veteranSalary(ov, 'ovs'), cur: LG.cur, adapt: 55
+      });
+    }
   }
   return out;
 }
@@ -1345,6 +1523,10 @@ function hubHTML() {
       '<div class="sec-head"><h2>정규리그 최종 순위</h2><div class="ov"><b>' + lg.rank + '</b>위 · ' + lg.my.w + '승 ' + lg.my.l + '패</div></div>' +
       leagueTableHTML(lg) +
       '<div class="lgnote">' + lg.games + '경기 · 상위 ' + ((po && po.cut) || 4) + '팀 포스트시즌 진출</div>' +
+      '</div>' +
+      '<div class="section">' +
+      '<div class="sec-head"><h2>내 시즌 기록</h2><div class="ov">' + POS[G.pos].name + '</div></div>' +
+      seasonRecordHTML(lg) +
       '</div>'
     : '';
 
@@ -1409,7 +1591,8 @@ function hubHTML() {
 
     '<div class="acts">' + actHTML + '</div>' +
 
-    '<div class="foot"><span class="fnote">' + esc(G.team.name) + ' · ' + stageLabel() + '<br>커리어 ' + G.career.m + '경기 ' + G.career.w + '승 ' + G.career.l + '패 · ' + G.career.pts + '점</span>' +
+    '<div class="foot"><span class="fnote">' + esc(G.team.name) + ' · ' + stageLabel() + '<br>커리어 ' + G.career.m + '경기 ' + G.career.w + '승 ' + G.career.l + '패 · ' +
+    (G.pos === 'L' ? '리시브 정확 ' + (G.career.rcvOk || 0) + '개 · 디그 ' + (G.career.dig || 0) + '개' : G.career.pts + '점') + '</span>' +
     '<button class="linkbtn" id="resetlink">새 커리어 시작</button></div>';
 }
 
@@ -1433,15 +1616,32 @@ function leagueTableHTML(lg) {
 
 function seasonRecordHTML(lg) {
   const r = lg.rec;
-  const cells = [
-    { l: '득점', v: r.pts },
-    { l: '경기당 득점', v: lg.avg },
-    { l: '공격성공률', v: r.att ? lg.atkPct + '%' : '—' },
-    { l: '디그', v: r.dig },
-    { l: '블로킹', v: r.blk },
-    { l: '서브에이스', v: r.ace }
-  ];
-  return '<div class="recdcard">' + cells.map(c =>
+  /* 포지션별 기록 카드 — 리베로는 수비 지표, 세터는 세트 성공 지표를 보여준다 */
+  const cells = G.pos === 'L'
+    ? [
+      { l: '리시브 효율', v: (lg.recvEff || 0) + '%' },
+      { l: '리시브 정확', v: (r.rcvOk || 0) + '개' },
+      { l: '디그 성공', v: (r.dig || 0) + '개' },
+      { l: '디그/수비 성공률', v: (lg.digPct || 0) + '%' }
+    ]
+    : G.pos === 'S'
+      ? [
+        { l: '세트 성공률', v: (lg.setPct || 0) + '%' },
+        { l: '세트 성공', v: (r.setOk || 0) + '개' },
+        { l: '득점', v: r.pts },
+        { l: '경기당 득점', v: lg.avg },
+        { l: '디그', v: r.dig },
+        { l: '서브에이스', v: r.ace }
+      ]
+      : [
+        { l: '득점', v: r.pts },
+        { l: '경기당 득점', v: lg.avg },
+        { l: '공격성공률', v: r.att ? lg.atkPct + '%' : '—' },
+        { l: '디그', v: r.dig },
+        { l: '블로킹', v: r.blk },
+        { l: '서브에이스', v: r.ace }
+      ];
+  return '<div class="recdcard' + (G.pos === 'L' ? ' two' : '') + '">' + cells.map(c =>
     '<div class="recd"><div class="rv">' + c.v + '</div><div class="rl">' + c.l + '</div></div>').join('') + '</div>';
 }
 
@@ -1466,7 +1666,8 @@ function leagueHTML() {
     '<div class="k"><div class="kk">최종 순위</div><div class="vv" style="color:var(--accent)">' + lg.rank + '위</div></div>' +
     '<div class="k"><div class="kk">정규리그 전적</div><div class="vv" style="font-size:16px">' + lg.my.w + '승 ' + lg.my.l + '패</div></div>' +
     '<div class="k"><div class="kk">승점</div><div class="vv">' + lg.my.pts + '</div></div>' +
-    '<div class="k"><div class="kk">시즌 득점</div><div class="vv">' + lg.rec.pts + '</div></div>' +
+    '<div class="k"><div class="kk">' + (G.pos === 'L' ? '리시브 효율' : G.pos === 'S' ? '세트 성공률' : '시즌 득점') + '</div><div class="vv">' +
+    (G.pos === 'L' ? (lg.recvEff || 0) + '%' : G.pos === 'S' ? (lg.setPct || 0) + '%' : lg.rec.pts) + '</div></div>' +
     '</div>' +
 
     '<div class="section" style="margin-top:18px">' +
@@ -1842,6 +2043,11 @@ function rallyP() {
   return clamp(p, 0.28, 0.74);
 }
 
+/* 실시간 랠리에서 한 점을 따낼 확률 — 전력차는 유지하되 점수차가 과하게 벌어지지 않게 압축 */
+function rallyPointP() {
+  return clamp(0.5 + (rallyP() - 0.5) * 0.31 + (Math.random() - 0.5) * 0.02, 0.38, 0.62);
+}
+
 function doMatch() {
   if (UI.busy) return;
   if (G.injuryOut > 0) { toast('부상으로 결장 중입니다'); return; }
@@ -1858,6 +2064,7 @@ function startMatch(kind, opts) {
     kind: kind, opp: opp,
     sets: [], mySets: 0, oppSets: 0,
     a: 0, b: 0, pts: 0, kills: 0,
+    rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0,
     clutch: 0, speed: RALLY_MS, over: false, lastWin: true,
     noAdvance: !!(opts && opts.noAdvance),
     post: !!(opts && opts.post),
@@ -1963,30 +2170,74 @@ function sysLine(txt) {
   addFeed('sys', '<span class="ft">' + txt + '</span>');
 }
 
+/* 리베로 수비 지표 — 랠리마다 확률적으로 리시브·디그 시도로 집계한다 */
+function liberoRallyStats(win) {
+  const rcv = G.stats.receive, men = G.stats.mental;
+  if (Math.random() < 0.18) {
+    M.rcv++;
+    const ok = Math.random() < clamp(0.56 + (rcv - 45) * 0.005 + (win ? 0.12 : -0.10), 0.2, 0.92);
+    if (ok) M.rcvOk++;
+    else if (Math.random() < 0.45) M.rcvErr++;
+  }
+  if (Math.random() < 0.14) {
+    M.digTry++;
+    const ok = Math.random() < clamp(0.55 + (rcv - 45) * 0.005 + (men - 45) * 0.002 + (win ? 0.10 : -0.12), 0.2, 0.9);
+    if (ok) M.dig++;
+  }
+}
+
+/* 세터: 랠리마다 토스 시도/성공을 집계한다 */
+function setterRallyStats(win) {
+  if (Math.random() < 0.34) {
+    M.setTry++;
+    const men = G.stats.mental;
+    const ok = Math.random() < clamp(0.44 + (men - 45) * 0.003 + (win ? 0.06 : -0.06), 0.22, 0.68);
+    if (ok) M.setOk++;
+  }
+}
+
 function rally() {
-  const p = rallyP();
+  const p = rallyPointP();
   const win = Math.random() < p;
+  const isL = G.pos === 'L';
+  if (isL) liberoRallyStats(win);
+  if (G.pos === 'S') setterRallyStats(win);
   if (win) {
     M.a++; M.lastWin = true;
-    const mine = Math.random() < (G.pos === 'L' ? 0.10 : 0.26);
-    if (mine) {
-      M.pts++;
-      M.kills++;
-      let line;
-      if (G.hand === 'L' && Math.random() < 0.45 && G.pos !== 'L') {
-        line = pick(LEFT_LINES);
+    if (isL) {
+      /* 리베로는 득점을 올리지 않는다 — 수비로 살린 팀 득점만 중계 */
+      addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b> — ' + pick(LIBERO_RALLY_LINES) + '</span>');
+    } else if (G.pos === 'S') {
+      /* 세터: 직접 득점(덤정·블로킹·서브)은 드물고, 대부분 토스로 공격수를 살린다 */
+      if (Math.random() < 0.08) {
+        M.pts++;
+        M.kills++;
+        addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b> — ' + pick(PLAYS.S) + '</span>');
       } else {
-        line = pick(PLAYS[G.pos]);
+        const mate = pick(SURNAME) + pick(GIVEN);
+        addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b>의 토스 → ' + mate + ' 공격 성공</span>');
       }
-      addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b> — ' + line + '</span>');
     } else {
-      const mate = pick(SURNAME) + pick(GIVEN);
-      addFeed('me', scoreTag() + '<span class="ft">' + mate + '의 공격이 통했습니다</span>');
+      const mine = Math.random() < 0.26;
+      if (mine) {
+        M.pts++;
+        M.kills++;
+        let line;
+        if (G.hand === 'L' && Math.random() < 0.45) {
+          line = pick(LEFT_LINES);
+        } else {
+          line = pick(PLAYS[G.pos]);
+        }
+        addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b> — ' + line + '</span>');
+      } else {
+        const mate = pick(SURNAME) + pick(GIVEN);
+        addFeed('me', scoreTag() + '<span class="ft">' + mate + '의 공격이 통했습니다</span>');
+      }
     }
   } else {
     M.b++; M.lastWin = false;
     const oppName = pick(M.opp.players);
-    const t = pick(OPP_PLAYS).replace('${n}', oppName).replace('${me}', G.name);
+    const t = pick(isL ? OPP_PLAYS_L : OPP_PLAYS).replace('${n}', oppName).replace('${me}', G.name);
     addFeed('opp', scoreTag() + '<span class="ft">' + t + '</span>');
   }
 }
@@ -2032,7 +2283,7 @@ function tacticProb(t) {
   const men = G.stats.mental;
   let p = t.base + (st - 45) * t.slope + (men - 45) * 0.0024;
   p -= G.fatigue * 0.0009;
-  if (G.hand === 'L' && (t.stat === 'spike' || t.stat === 'serve')) p += 0.035;
+  if (G.hand === 'L' && G.pos !== 'L' && (t.stat === 'spike' || t.stat === 'serve')) p += 0.035;
   if (isOverseas() && G.adapt < 60) p -= 0.02;
   return clamp(p, 0.08, 0.94);
 }
@@ -2045,12 +2296,19 @@ async function runClutch(tgt) {
   G.clutchStat.n++;
   if (ok) {
     M.a++; M.lastWin = true;
-    if (Math.random() < 0.6) M.pts++;
+    /* 리베로는 승부처에서도 득점이 아니라 리시브·디그로 기록된다 */
+    if (G.pos === 'L') {
+      M.rcv++; M.rcvOk++; M.digTry++; M.dig++;
+    } else if (G.pos === 'S') {
+      M.setTry++; M.setOk++;
+      if (Math.random() < 0.5) M.pts++;
+    } else if (Math.random() < 0.6) M.pts++;
     G.clutchStat.w++;
     G.popularity = clamp(G.popularity + (choice.t.pop || 0.6), 0, 100);
     G.stats.mental = clamp(G.stats.mental + 1, 1, 99);
   } else {
     M.b++; M.lastWin = false;
+    if (G.pos === 'L') { M.rcv++; M.rcvErr++; }
     G.stats.mental = clamp(G.stats.mental - 1, 1, 99);
   }
   G.fatigue = clamp(G.fatigue + 2, 0, 100);
@@ -2085,9 +2343,14 @@ function renderClutch(list, resolve) {
     }).join('') + '</div>' +
     '</div>';
   document.body.appendChild(el);
+  /* 승부처 모달이 열린 동안은 빨리감기 버튼을 숨긴다 */
+  const sk = $('#skip');
+  const skDisplay = sk ? sk.style.display : '';
+  if (sk) sk.style.display = 'none';
   $$('.tact', el).forEach(b => {
     b.onclick = () => {
       const c = list[+b.dataset.i];
+      if (sk) sk.style.display = skDisplay;
       el.remove();
       resolve(c);
     };
@@ -2119,6 +2382,15 @@ function applyMatchResult(win) {
   G.season.m++; G.career.m++;
   if (win) { G.season.w++; G.career.w++; } else { G.career.l++; }
   G.season.pts += M.pts; G.career.pts += M.pts;
+  // 리베로 수비 기록 누적
+  ['rcv', 'rcvOk', 'rcvErr', 'dig', 'digTry'].forEach(k => {
+    G.season[k] = (G.season[k] || 0) + (M[k] || 0);
+    G.career[k] = (G.career[k] || 0) + (M[k] || 0);
+  });
+  ['setTry', 'setOk'].forEach(k => {
+    G.season[k] = (G.season[k] || 0) + (M[k] || 0);
+    G.career[k] = (G.career[k] || 0) + (M[k] || 0);
+  });
 
   let popBase = { 'hs-league': 2, 'hs-cup': 5, 'col-league': 3, 'col-cup': 6, 'pro-league': 2.5, 'pro-playoff': 6, 'os-league': 2.5, 'os-cup': 7, 'intl': 8 }[kind] || 2;
   if (isSemi()) popBase = kind === 'pro-playoff' ? 3 : 1.2;
@@ -2185,21 +2457,29 @@ async function finishMatch() {
   const score = M.sets.map(s => s.a + ':' + s.b).join('  ');
   const kind = M.kind;
   const mySets = M.mySets, oppSets = M.oppSets, myPts = M.pts;
+  const myRcv = M.rcv, myRcvOk = M.rcvOk, myRcvErr = M.rcvErr, myDig = M.dig, myDigTry = M.digTry;
+  const mySetTry = M.setTry || 0, mySetOk = M.setOk || 0;
   const oppShort = M.opp.short;
   const post = !!M.post;
   const info = post ? recordPostGame(win, mySets, oppSets) : null;
   const noAdvance = !!M.noAdvance;
+  /* 결과 카드의 개인 기록 줄 — 리베로는 득점 대신 리시브·디그 지표 */
+  const statTxt = G.pos === 'L'
+    ? '리시브 효율 ' + (myRcv ? Math.round(((myRcvOk - myRcvErr) / myRcv) * 1000) / 10 : 0) + '% · 리시브 정확 ' + myRcvOk + '개 · 디그 ' + myDig + '개 · 디그/수비 성공률 ' + (myDigTry ? Math.round(myDig / myDigTry * 1000) / 10 : 0) + '%'
+    : G.pos === 'S'
+      ? '세트 성공 ' + mySetOk + '개 · 세트 성공률 ' + (mySetTry ? Math.round(mySetOk / mySetTry * 1000) / 10 : 0) + '% · 득점 ' + myPts + '점'
+      : '나의 득점 ' + myPts + '점';
 
   let title = win ? '경기 승리' : '경기 패배';
   let sub = esc(G.team.short) + ' <b style="color:var(--accent)">' + mySets + '</b> : <b style="color:var(--danger)">' + oppSets + '</b> ' + esc(oppShort) +
-    '<br><span style="color:var(--dim);font-size:12.5px">세트 스코어 ' + score + ' · 나의 득점 ' + myPts + '점</span>';
+    '<br><span style="color:var(--dim);font-size:12.5px">세트 스코어 ' + score + ' · ' + statTxt + '</span>';
   if (info) {
     if (info.title) title = info.title + ' 달성!';
     else if (info.seriesWon) title = '시리즈 승리';
     else if (info.seriesLost) title = '시리즈 패배';
     sub = esc(G.team.short) + ' <b style="color:var(--accent)">' + mySets + '</b> : <b style="color:var(--danger)">' + oppSets + '</b> ' + esc(oppShort) +
       '<br><span style="color:var(--dim);font-size:12.5px">' + info.roundName + ' ' + info.myW + ' : ' + info.oppW +
-      ' (' + (info.need === 1 ? '단판' : info.need + '선승제') + ') · 나의 득점 ' + myPts + '점</span>' +
+      ' (' + (info.need === 1 ? '단판' : info.need + '선승제') + ') · ' + statTxt + '</span>' +
       (info.next ? '<br><span style="color:var(--muted);font-size:13px">다음 · ' + esc(info.next.name) + ' vs ' + esc(info.next.oppShort) + '</span>' : '') +
       (info.champion ? '<br><span style="color:var(--amber);font-size:13.5px">🏆 시즌 우승을 확정했습니다!</span>' : '') +
       (info.eliminated ? '<br><span style="color:var(--danger);font-size:13px">포스트시즌에서 탈락했습니다.</span>' : '');
@@ -2257,7 +2537,11 @@ function seasonHTML(d) {
     (d.lgName ? row('정규리그', d.lgRank + '위 / ' + d.lgTeams + '팀 · ' + d.lgW + '승 ' + d.lgL + '패 · ' + d.lgPts + '승점', d.lgRank <= 4 ? 'up' : '') : '') +
     (d.lgName ? row('포스트시즌', d.poTxt, d.poTxt === '우승' ? 'gold' : d.poTxt === '탈락' ? 'down' : '') : '') +
     row('경기', d.m + '경기 ' + d.w + '승 ' + (d.m - d.w) + '패') +
-    row('시즌 득점', d.pts + '점') +
+    (d.isL
+      ? row('리시브 효율', d.recvEff + '%') + row('리시브 정확', d.rcvOk + '개') + row('디그 성공', d.digs + '개') + row('디그/수비 성공률', d.digPct + '%')
+      : d.isS
+        ? row('세트 성공률', d.setPct + '%') + row('세트 성공', d.setOk + '개') + row('시즌 득점', d.pts + '점')
+        : row('시즌 득점', d.pts + '점')) +
     row('팬 인기도', '+' + d.popGain, 'up') +
     (d.awards.length ? row('수상', d.awards.join(' · '), 'gold') : '') +
     (d.isPro ? row('연봉 수령', wonText(d.earned), 'gold') : '') +
@@ -2658,7 +2942,7 @@ function retireOfferHTML(d) {
     '<div class="k"><div class="kk">전성기 대비</div><div class="vv" style="font-size:16px;color:var(--danger)">−' + Math.max(0, peak - ov) + '</div></div>' +
     '<div class="k"><div class="kk">지난 시즌 평가</div><div class="vv" style="font-size:16px">' + Math.round((G.lastPerf || 0) * 100) + '</div></div>' +
     '</div>' +
-    '<div class="hint" style="margin-top:14px"><b>현역 연장</b>을 택하면 다른 구단의 영입 제안을 찾습니다. V-리그 타 구단이나 실업팀이 부르면 계속 뛰고, <b>아무 팀도 제안하지 않으면 현역에서 물러납니다.</b></div>' +
+    '<div class="hint" style="margin-top:14px"><b>현역 연장</b>을 택하면 다른 구단의 영입 제안을 찾습니다. V-리그 타 구단·실업팀, 해외 리그 구단이 부르면 계속 뛰고, <b>아무 팀도 제안하지 않으면 현역에서 물러납니다.</b></div>' +
     '<div style="margin-top:18px">' +
     '<button class="btn" id="acceptret">은퇴 수락</button>' +
     '<button class="btn ghost" id="seekteam">현역 연장 · 타팀 제안 찾기</button>' +
@@ -2688,11 +2972,15 @@ function veteranOfferHTML(offers) {
     '<div class="evhead"><div class="evkick">현역 연장 · 만 ' + G.age + '세</div>' +
     '<h2>타 구단 <em>영입 제안</em></h2>' +
     '<p>현역 연장을 선택했습니다. 제안을 보낸 구단입니다.<br>한 곳을 고르면 다음 시즌도 코트에 섭니다.</p></div>' +
-    '<div class="teamlist">' + offers.map((o, i) =>
-      '<button class="teamrow" data-off="' + i + '">' +
-      '<span class="tname">' + esc(o.team.name) + '</span>' +
-      '<span class="tag">' + o.leagueLabel + ' · 연봉 ' + wonText(o.salary) + '</span>' +
-      '<b class="tr">' + o.team.rating + '</b></button>').join('') +
+    '<div class="teamlist">' + offers.map((o, i) => {
+      const pay = (o.cur && o.cur !== 'KRW' && leagueOf())
+        ? leagueOf().sym + (o.salary >= 1e6 ? (o.salary / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(o.salary / 1e3) + 'K')
+        : wonText(o.salary);
+      return '<button class="teamrow" data-off="' + i + '">' +
+        '<span class="tname">' + esc(o.team.name) + '</span>' +
+        '<span class="tag">' + esc(o.leagueLabel) + ' · 연봉 ' + pay + '</span>' +
+        '<b class="tr">' + o.team.rating + '</b></button>';
+    }).join('') +
     '</div>' +
     '<div class="hint" style="margin-top:14px">제안을 모두 거절하면 <b>현역에서 물러납니다.</b></div>' +
     '<div style="margin-top:18px"><button class="btn ghost" id="allret">모두 거절하고 은퇴</button></div>' +
@@ -2705,8 +2993,8 @@ function bindVeteranOffer(ev) {
     const o = offers[+b.dataset.off];
     G.team = o.teamObj;
     G.salary = o.salary;
-    G.cur = 'KRW';
-    G.adapt = 100;
+    G.cur = o.cur || 'KRW';
+    G.adapt = o.adapt != null ? o.adapt : 100;
     G.proYear++;
     G.age++;
     G.pending.shift();
@@ -2729,7 +3017,7 @@ function careerGrade() {
   const titles = G.trophy.cup + G.trophy.league + G.trophy.intl;
   const score =
     titles * 9 + mvp * 8 + b7 * 3 +
-    c.pts / 55 + winRate() * 46 +
+    careerEquivPts() / 55 + winRate() * 46 +
     (G.national ? 10 : 0) + (c.peak - 50) * 0.55 + G.popularity * 0.22;
   let g = 'C';
   if (score >= 112) g = 'S';
@@ -2769,7 +3057,12 @@ function retireHTML() {
     row('은퇴 나이', '만 ' + G.age + '세') +
     row('통산 경기', c.m + '경기 ' + c.w + '승 ' + c.l + '패') +
     row('승률', (winRate() * 100).toFixed(1) + '%', 'up') +
-    row('통산 득점', c.pts.toLocaleString('ko-KR') + '점') +
+    (G.pos === 'L'
+      ? row('통산 리시브 효율', careerLibero().eff + '%') +
+        row('통산 리시브 정확', (c.rcvOk || 0).toLocaleString('ko-KR') + '개') +
+        row('통산 디그', (c.dig || 0).toLocaleString('ko-KR') + '개') +
+        row('통산 디그/수비 성공률', careerLibero().digPct + '%')
+      : row('통산 득점', c.pts.toLocaleString('ko-KR') + '점')) +
     row('우승', titles + '회', 'gold') +
     row('MVP / 베스트7', mvp + '회 / ' + b7 + '회', 'gold') +
     row('최고 연봉', wonText(G.maxSalary), 'gold') +
@@ -2788,9 +3081,137 @@ function bindRetire() {
 }
 
 /* --------------------------------- boot ----------------------------------- */
+/* ------------------------------ header bar -------------------------------- */
+/* 상단 바: 왼쪽 후원 계좌(탭하면 복사) · 오른쪽 오늘/누적 방문자 수 */
+const DONATE_ACCOUNT = '888004552254';
+const SB_URL = 'https://etgliarqjycklufspmve.supabase.co';
+const SB_KEY = 'sb_publishable_0XJMvXWklNfKZVHJwyCbqg_N0tiSvXB';
+const VISIT_TABLE = 'volleyball_visit_logs';
+
+/* 한국 시간(KST) 기준 날짜 YYYY-MM-DD */
+function kstDate() {
+  return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/* 기기마다 하나씩 생기는 익명 방문자 ID */
+function visitorId() {
+  try {
+    let v = localStorage.getItem('vb:visitor');
+    if (!v) {
+      v = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+      localStorage.setItem('vb:visitor', v);
+    }
+    return v;
+  } catch (e) { return ''; }
+}
+
+async function sbCount(query) {
+  const res = await fetch(SB_URL + '/rest/v1/' + VISIT_TABLE + '?select=visit_date' + query, {
+    headers: {
+      apikey: SB_KEY,
+      Authorization: 'Bearer ' + SB_KEY,
+      Prefer: 'count=exact',
+      Range: '0-0'
+    }
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const cr = res.headers.get('content-range') || '';
+  const m = cr.match(/\/(\d+)\s*$/);
+  if (m) return parseInt(m[1], 10);
+  const arr = await res.json();
+  return Array.isArray(arr) ? arr.length : 0;
+}
+
+/* 하루 한 번만 익명 방문 기록 */
+async function logVisitOnce() {
+  const day = kstDate();
+  const key = 'vb:visit:' + day;
+  try { if (localStorage.getItem(key)) return; } catch (e) { }
+  const vid = visitorId();
+  if (!vid) return;
+  const hdr = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY };
+  try {
+    const chk = await fetch(SB_URL + '/rest/v1/' + VISIT_TABLE +
+      '?select=visitor_id&visit_date=eq.' + day + '&visitor_id=eq.' + encodeURIComponent(vid) + '&limit=1', { headers: hdr });
+    if (chk.ok) {
+      const rows = await chk.json();
+      if (Array.isArray(rows) && rows.length) {
+        try { localStorage.setItem(key, '1'); } catch (e) { }
+        return;
+      }
+    }
+  } catch (e) { }
+  try {
+    const res = await fetch(SB_URL + '/rest/v1/' + VISIT_TABLE, {
+      method: 'POST',
+      headers: {
+        apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY,
+        'Content-Type': 'application/json', Prefer: 'return=minimal'
+      },
+      body: JSON.stringify([{ visit_date: day, visitor_id: vid }])
+    });
+    if (res.ok) { try { localStorage.setItem(key, '1'); } catch (e) { } }
+  } catch (e) { }
+}
+
+async function refreshVisitors() {
+  const today = $('#tb-today');
+  const all = $('#tb-all');
+  const box = $('#tb-visit');
+  if (!today) return;
+  /* 웹(http/https)으로 열렸을 때만 네트워크를 시도한다. 앱 내부 페이지는 조용한 — 로 남긴다 */
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+    if (box) box.classList.add('off');
+    today.textContent = '–';
+    if (all) all.textContent = '';
+    return;
+  }
+  try {
+    await logVisitOnce();
+    const day = kstDate();
+    const t = await sbCount('&visit_date=eq.' + day);
+    today.textContent = t;
+    if (all) {
+      try {
+        const a = await sbCount('');
+        all.textContent = '누적 ' + a;
+      } catch (e2) { all.textContent = ''; }
+    }
+  } catch (e) {
+    /* 네트워크가 없거나 막혀 있다면(미니앱 내부 등) — 숫자 자리는 조용한 — 로 남긴다 */
+    if (box) box.classList.add('off');
+    today.textContent = '–';
+    if (all) all.textContent = '';
+  }
+}
+
+function initHeader() {
+  const btn = $('#tb-donate');
+  if (btn) {
+    const copy = () => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(DONATE_ACCOUNT)
+          .then(() => toast('계좌번호가 복사되었어요'))
+          .catch(() => toast('계좌번호를 길게 눌러 복사하세요'));
+      } else {
+        /* 클립보드 API가 막힌 화면(앱 내부 등) — 길게 눌러 선택한 뒤 복사 */
+        toast('계좌번호를 길게 눌러 복사하세요');
+      }
+    };
+    btn.onclick = copy;
+    btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copy(); } };
+  }
+  refreshVisitors();
+  /* 다른 탭에 갔다 왔다 돌아오면 방문자 수를 새로 읽는다 */
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshVisitors();
+  });
+}
+
 (function boot() {
   G = load();
   if (G && G.stage === 'retired') UI.screen = 'hub';
   if (!G) UI.screen = 'create';
   render();
+  initHeader();
 })();

@@ -38,12 +38,14 @@ body{
   -webkit-font-smoothing:antialiased;
   -webkit-text-size-adjust:100%;
   min-height:100dvh;
+  display:flex;
+  flex-direction:column;
   word-break:keep-all;
   overflow-wrap:anywhere;
   overscroll-behavior-y:none;
 }
 #app{
-  max-width:430px;margin:0 auto;min-height:100dvh;position:relative;
+  max-width:430px;margin:0 auto;min-height:0;flex:1 1 auto;width:100%;position:relative;
   background:
     radial-gradient(130% 46% at 50% -8%, rgba(96,165,250,.10), transparent 62%),
     radial-gradient(90% 34% at 100% 4%, rgba(56,189,248,.05), transparent 70%),
@@ -62,10 +64,44 @@ button{font-family:inherit;color:inherit;background:none;border:0;padding:0;curs
 input{font-family:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 
+/* ---------- top bar: 후원 계좌 · 방문자 수 ---------- */
+.topbar{
+  position:sticky;top:0;z-index:70;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  width:100%;max-width:430px;margin:0 auto;
+  padding:calc(6px + env(safe-area-inset-top)) 16px 6px;
+  background:rgba(11,18,32,.94);
+  border-bottom:1px solid var(--line2);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  font-size:10.5px;line-height:1.25;letter-spacing:-.01em;
+}
+.tb-donate{
+  display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;
+  white-space:nowrap;font-size:10.5px;font-weight:600;color:var(--faint);letter-spacing:-.01em;
+  -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;cursor:pointer;text-align:left;
+}
+.tb-donate span{overflow:hidden;text-overflow:ellipsis}
+.tb-donate .tb-acct{color:var(--accent);font-weight:800;letter-spacing:0;flex:0 0 auto}
+.tb-donate .tb-dot{opacity:.45;flex:0 0 auto;overflow:visible}
+.tb-donate:active{color:var(--muted)}
+.tb-visit{
+  display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;white-space:nowrap;
+  font-size:10.5px;font-weight:600;color:var(--faint);letter-spacing:.01em;
+}
+.tb-visit b{font-family:'Barlow Condensed','Pretendard',sans-serif;font-size:12px;font-weight:800;color:var(--mint)}
+.tb-visit .tb-all{color:var(--faint);font-weight:600;opacity:.85;margin-left:2px}
+.tb-visit.off b{color:var(--faint)}
+@media (max-width:374px){
+  .topbar{padding-left:12px;padding-right:12px;gap:8px;font-size:10px}
+  .tb-donate{font-size:10px;gap:4px}
+  .tb-visit{font-size:10px}
+  .tb-visit .tb-all{font-size:9.5px}
+}
+
 /* ---------- broadcast top bar ---------- */
 .bcast{
   display:flex;align-items:center;gap:8px;
-  padding:calc(14px + env(safe-area-inset-top)) 2px 12px;
+  padding:12px 2px 12px;
   border-bottom:1px solid var(--line);
 }
 .live{
@@ -350,7 +386,7 @@ input{font-family:inherit}
 .lg{font-family:'Barlow Condensed','Pretendard',sans-serif;font-size:11.5px;letter-spacing:.04em;font-weight:700;color:#231a02;background:var(--amber);padding:3px 6px 2px;border-radius:4px;margin-right:6px;vertical-align:1px}
 
 /* ---------- MATCH ---------- */
-.mtop{display:flex;align-items:center;gap:8px;padding:calc(14px + env(safe-area-inset-top)) 2px 12px;border-bottom:1px solid var(--line)}
+.mtop{display:flex;align-items:center;gap:8px;padding:12px 2px 12px;border-bottom:1px solid var(--line)}
 .mtop .mk{flex:1;min-width:0}
 .mtop .mk b{display:block;font-size:14px;letter-spacing:.01em;color:var(--ink);font-weight:700;line-height:1.3}
 .mtop .mk span{display:block;font-size:12.5px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -556,6 +592,7 @@ input{font-family:inherit}
 .lgnote{margin-top:7px;font-size:11.5px;color:var(--faint);text-align:right}
 
 .recdcard{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.recdcard.two{grid-template-columns:repeat(2,1fr)}
 .recd{background:var(--panel-inset);padding:11px 12px;min-width:0}
 .recd .rv{font-family:'Barlow Condensed',sans-serif;font-size:20px;line-height:1.2;white-space:nowrap}
 .recd .rl{font-size:11.5px;color:var(--dim);margin-top:3px}
