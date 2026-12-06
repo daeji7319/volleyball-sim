@@ -93,6 +93,29 @@ const PRO_TEAMS = [
   { name: '한국전력 빅스톰', short: '한국전력', rating: 70 }
 ];
 
+/* 한국 실업배구 남자부 1부 5개 팀 (한국실업배구연맹) — V-리그와 완전히 별개 무대 */
+const SEMI_TEAMS = [
+  { name: '국군체육부대(상무)', short: '상무', rating: 66, region: '문경' },
+  { name: '화성시청 배구단', short: '화성시청', rating: 65, region: '화성' },
+  { name: '부산시체육회 배구단', short: '부산시체육회', rating: 62, region: '부산' },
+  { name: '영천시체육회 배구단', short: '영천시체육회', rating: 61, region: '영천' },
+  { name: '현대제철 배구단', short: '현대제철', rating: 60, region: '인천' }
+];
+const SEMI_LEAGUE = '실업 배구';
+const OLD_SEMI_TEAM = '충무 실업단';
+
+function semiTeamObj(t) {
+  return { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'KR', league: SEMI_LEAGUE };
+}
+function semiTeamFor(seed) {
+  // 미지명 선수가 입단할 실업팀 — 이름이 같으면 항상 같은 팀이 나오도록
+  const s = String(seed || '') + '|semi';
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100000;
+  const pool = SEMI_TEAMS.filter(t => t.rating <= 62);
+  return pool[h % pool.length];
+}
+
 function hsTeamByShort(short) {
   const t = HS_TEAMS.find(x => x.short === short) || HS_TEAMS[0];
   return { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'HS', league: HS_LEAGUE };
@@ -261,12 +284,26 @@ function load() {
       g.hsSchool = t.short;
     }
     if (!g.hsSchool) g.hsSchool = (g.team && g.team.short) || HS_TEAMS[0].short;
+    let migrated = false;
+    // older saves: 실업 무대인데 가상 구단이나 V-리그 프로 구단이 들어간 경우 -> 실제 실업팀
+    if (g.stage === 'semi') { g.stage = 'pro'; migrated = true; }
+    const semiSave = g.stage === 'pro' && g.team &&
+      (g.team.league === SEMI_LEAGUE || g.team.name === OLD_SEMI_TEAM || g.team.short === '충무');
+    if (semiSave) {
+      const real = SEMI_TEAMS.find(t => t.name === g.team.name || t.short === g.team.short);
+      g.team = semiTeamObj(real || semiTeamFor(g.name));
+      if (!g.proYear) g.proYear = 1;
+      migrated = true;
+    }
     // older saves: fictional pro clubs -> real V-리그 clubs
     const OLD_PRO = ['서울 크림슨', '수원 스톰', '인천 하버', '부산 타이드', '대전 볼텍스', '광주 피닉스', '안양 세이버스'];
     if (g.stage === 'pro' && g.team && OLD_PRO.indexOf(g.team.name) >= 0) {
       const t = PRO_TEAMS[Math.min(OLD_PRO.indexOf(g.team.name), PRO_TEAMS.length - 1)];
       g.team = { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'KR', league: 'V-리그' };
+      migrated = true;
     }
+    // 마이그레이션 결과를 바로 저장해 두어 다시 열어도 같은 상태가 유지된다
+    if (migrated) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(g)); } catch (e2) { } }
     return g;
   } catch (e) { return null; }
 }
@@ -320,6 +357,7 @@ function cond() {
   return clamp(Math.round(100 - G.fatigue * 0.55 - G.injuryRisk * 0.35), 0, 100);
 }
 function isOverseas() { return G.stage === 'pro' && G.team.country && G.team.country !== 'KR'; }
+function isSemi() { return !!(G && G.stage === 'pro' && G.team && !isOverseas() && G.team.league === SEMI_LEAGUE); }
 function leagueOf() { return G.team.leagueKey && LEAGUES[G.team.leagueKey] ? LEAGUES[G.team.leagueKey] : null; }
 function salaryKRW() {
   const L = leagueOf();
@@ -350,6 +388,7 @@ function stageLabel() {
   if (G.stage === 'hs') return '고' + G.yearIndex + ' · ' + ['봄 시즌', '여름 시즌', '가을 시즌'][G.turn];
   if (G.stage === 'college') return '대학 ' + G.colYear + '년차 · ' + (G.turn === 0 ? '정규리그' : '챔피언전');
   if (G.stage === 'retired') return '은퇴';
+  if (isSemi()) return '실업 ' + G.proYear + '년차 · ' + (G.turn === 0 ? '리그전' : '챔피언전');
   return '프로 ' + G.proYear + '년차 · ' + (G.turn === 0 ? '정규리그' : '포스트시즌');
 }
 function seasonYear() {
@@ -501,7 +540,7 @@ function maybeNational() {
 }
 
 function maybeCallup(perf) {
-  if (G.team.name !== '충무 실업단') return;
+  if (!isSemi()) return;
   if (G.pending.some(p => p.type === 'callup')) return;
   if (overall() >= 62 && perf >= 0.42) {
     const teams = PRO_TEAMS.slice().sort((a, b) => a.rating - b.rating);
@@ -1034,6 +1073,13 @@ function chooseOpponent(kind) {
     const o = arr[detIndex(arr.length, 3)];
     return { name: o.name, short: o.short, rating: o.rating + (G.season.m % 3), players: oppPlayers(6, true) };
   }
+  if (isSemi()) {
+    // 실업 리그전 상대는 실업팀만 — V-리그 구단과 섞이지 않는다
+    const pool = SEMI_TEAMS.filter(t => t.short !== G.team.short);
+    const arr = pool.length ? pool : SEMI_TEAMS;
+    const o = arr[detIndex(arr.length, 2)];
+    return { name: o.name, short: o.short, rating: o.rating + (G.season.m % 3) - 1, players: oppPlayers(6, false) };
+  }
   const pool = PRO_TEAMS.filter(t => t.name !== G.team.name);
   const o = pool[detIndex(pool.length, 2)];
   return { name: o.name, short: o.short, rating: o.rating + (G.season.m % 3) - 1, players: oppPlayers(6, false) };
@@ -1335,7 +1381,8 @@ function applyMatchResult(win) {
   if (win) { G.season.w++; G.career.w++; } else { G.career.l++; }
   G.season.pts += M.pts; G.career.pts += M.pts;
 
-  const popBase = { 'hs-league': 2, 'hs-cup': 5, 'col-league': 3, 'col-cup': 6, 'pro-league': 2.5, 'pro-playoff': 6, 'os-league': 2.5, 'os-cup': 7, 'intl': 8 }[kind] || 2;
+  let popBase = { 'hs-league': 2, 'hs-cup': 5, 'col-league': 3, 'col-cup': 6, 'pro-league': 2.5, 'pro-playoff': 6, 'os-league': 2.5, 'os-cup': 7, 'intl': 8 }[kind] || 2;
+  if (isSemi()) popBase = kind === 'pro-playoff' ? 3 : 1.2;
   const pop = Math.round(win ? popBase : popBase * 0.35);
   if (pop > 0) { G.popularity = clamp(G.popularity + pop, 0, 100); rows.push(row('팬 인기도', '+' + pop, 'up')); }
 
@@ -1360,7 +1407,11 @@ function applyMatchResult(win) {
   if (win) {
     if (kind === 'hs-cup') { G.trophy.cup++; G.season.titles++; addAward('전국체전 우승'); rows.push(row('트로피', '전국체전 우승', 'gold')); }
     if (kind === 'col-cup') { G.season.titles++; addAward('U-리그 챔피언'); rows.push(row('트로피', 'U-리그 우승', 'gold')); }
-    if (kind === 'pro-playoff') { G.trophy.league++; G.season.titles++; addAward('V-리그 챔피언'); rows.push(row('트로피', 'V-리그 우승', 'gold')); }
+    if (kind === 'pro-playoff') {
+      G.trophy.league++; G.season.titles++;
+      addAward(isSemi() ? '실업 챔피언' : 'V-리그 챔피언');
+      rows.push(row('트로피', (isSemi() ? '실업' : 'V-리그') + ' 우승', 'gold'));
+    }
     if (kind === 'os-cup') { G.trophy.intl++; G.season.titles++; addAward('국제 클럽대회 우승'); rows.push(row('트로피', '국제대회 우승', 'gold')); }
     if (kind === 'intl') { G.trophy.intl++; G.nationalGames++; addAward('국가대표 국제대회 우승'); rows.push(row('트로피', '국제대회 우승', 'gold')); }
   } else if (kind === 'intl') {
@@ -1572,6 +1623,12 @@ function draftHTML(ev) {
       : ov >= 58 ? '기본기는 갖췄지만 결정력이 과제입니다. 시간이 필요합니다.'
         : '평가가 갈리는 선수입니다. 보여줄 시간이 부족했습니다.';
 
+  const semiOff = semiTeamFor(G.name);
+  const canCollege = G.stage === 'hs';
+  const missTxt = '아쉽게 지명받지 못했습니다.<br>' + (canCollege
+    ? '대학 무대에서 다시 도전하거나, <b>' + esc(semiOff.name) + '</b>에서 기회를 노릴 수 있습니다.'
+    : esc(semiOff.name) + '에서 다시 기회를 노립니다.');
+
   return '<div class="evscreen">' +
     '<div class="evhead"><div class="evkick">' + draftYear + ' V-리그 신인 드래프트</div>' +
     '<h2>프로 <em>신인 드래프트</em></h2>' +
@@ -1586,7 +1643,7 @@ function draftHTML(ev) {
     '<div style="text-align:center;margin-top:16px">' +
     '<div class="lbl">지명 결과</div>' +
     '<div style="font-family:\'Black Han Sans\',sans-serif;font-size:30px;color:var(--accent);margin-top:6px">' + tier.txt + '</div>' +
-    '<div class="sh-sub" style="margin-top:8px">' + (tier.rank ? scout : '아쉽게 지명받지 못했습니다.<br>실업팀에서 다시 기회를 노립니다.') + '</div>' +
+    '<div class="sh-sub" style="margin-top:8px">' + (tier.rank ? scout : missTxt) + '</div>' +
     '</div>' +
     '<div id="draftbtn" style="margin-top:18px"></div>' +
     '</div>';
@@ -1595,20 +1652,14 @@ function draftHTML(ev) {
 function bindDraft(ev) {
   const tier = draftTier();
   const holder = $('#draftbtn');
-  holder.innerHTML = '<button class="btn" id="sign">' + (tier.rank ? '계약서에 서명' : '실업팀과 계약') + '</button>';
-  $('#sign').onclick = () => {
-    const draftYear = (ev && ev.data && ev.data.year) || seasonYear() + 1;
+  const draftYear = (ev && ev.data && ev.data.year) || seasonYear() + 1;
+
+  const signPro = () => {
     const teams = PRO_TEAMS.slice().sort((a, b) => a.rating - b.rating);
-    let team;
-    if (tier.rank > 0) {
-      const idx = tier.rank >= 8 ? 0 : Math.max(0, tier.rank - 1);
-      team = teams[idx];
-      G.team = { name: team.name, short: team.short, rating: team.rating, country: 'KR', leagueKey: 'KR', league: 'V-리그' };
-      G.cur = 'KRW';
-    } else {
-      G.team = { name: '충무 실업단', short: '충무', rating: 60, country: 'KR', leagueKey: 'KR', league: '실업 배구' };
-      G.cur = 'KRW';
-    }
+    const idx = tier.rank >= 8 ? 0 : Math.max(0, tier.rank - 1);
+    const team = teams[idx];
+    G.team = { name: team.name, short: team.short, rating: team.rating, country: 'KR', leagueKey: 'KR', league: 'V-리그' };
+    G.cur = 'KRW';
     G.salary = tier.salary;
     G.stage = 'pro';
     G.proYear = 1;
@@ -1623,6 +1674,47 @@ function bindDraft(ev) {
     UI.screen = 'hub';
     render();
   };
+
+  const signSemi = () => {
+    G.team = semiTeamObj(semiTeamFor(G.name));
+    G.cur = 'KRW';
+    G.salary = tier.salary;
+    G.stage = 'pro';
+    G.proYear = 1;
+    G.age = Math.max(G.age, 19);
+    G.proStartYear = draftYear;
+    G.yearIndex = 0;
+    G.turn = 0;
+    G.draft = tier.txt;
+    G.adapt = 100;
+    G.pending.shift();
+    save();
+    UI.screen = 'hub';
+    render();
+  };
+
+  const goCollege = () => {
+    G.pending.shift();
+    pushPending({ type: 'college' });
+    save();
+    render();
+  };
+
+  if (tier.rank > 0) {
+    holder.innerHTML = '<button class="btn" id="sign">계약서에 서명</button>';
+    $('#sign').onclick = signPro;
+    return;
+  }
+  // 미지명: 고졸자는 대학 진학(U-리그)과 실업팀 입단 중 선택, 대학 출신은 실업팀으로
+  if (G.stage === 'hs') {
+    holder.innerHTML = '<button class="btn" id="tocol">대학 진학 (U-리그)</button>' +
+      '<button class="btn ghost" id="gosemi">실업팀 입단</button>';
+    $('#tocol').onclick = goCollege;
+    $('#gosemi').onclick = signSemi;
+  } else {
+    holder.innerHTML = '<button class="btn" id="gosemi">실업팀 입단</button>';
+    $('#gosemi').onclick = signSemi;
+  }
 }
 
 /* ----- callup (실업 → V-리그) ----- */
