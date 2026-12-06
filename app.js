@@ -1725,7 +1725,12 @@ function faOffers() {
   if (ov >= osLine && perf >= perfLine && age <= ageLine) {
     let order;
     if (!foreign) {
-      order = female ? ['ITA', 'TUR', 'JPN'] : ['ITA', 'TUR', 'POL', 'JPN'];
+      /* 이탈리아·튀르키예·폴란드·일본 SV.리그가 모두 해외 오퍼 후보 — 매번 순서를 섞어 일본 구단도 자연스럽게 나온다 */
+      order = (female ? ['ITA', 'TUR', 'JPN'] : ['ITA', 'TUR', 'POL', 'JPN']).slice();
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+      }
     } else {
       order = [];
       if (nat.home) order.push(nat.home);
