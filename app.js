@@ -527,6 +527,10 @@ function simRegularSeason() {
   const sched = buildSchedule(teams.length, cfg.games);
   const gamesLog = [];
   const rec = { pts: 0, att: 0, atkW: 0, dig: 0, blk: 0, ace: 0, rcv: 0, rcvOk: 0, rcvErr: 0, digTry: 0, setTry: 0, setOk: 0 };
+  /* 부상 결장 — 시즌 시작 시점에 결장 경기가 남아 있으면 그 경기 수만큼 먼저 빠진다 */
+  let absent = Math.max(0, G.injuryOut || 0);
+  let missed = 0, missedW = 0, missedL = 0;
+  const missedOpp = [];
 
   for (let s = 0; s < sched.length; s++) {
     const a = sched[s][0], b = sched[s][1];
@@ -549,6 +553,13 @@ function simRegularSeason() {
       const oppIdx = mine ? b : a;
       const mySets = mine ? sc[0] : sc[1];
       const oppSets = mine ? sc[1] : sc[0];
+      if (absent > 0) {
+        /* 결장 — 팀 경기는 치르지만 개인 기록은 남지 않는다 */
+        absent--; missed++;
+        if (mySets > oppSets) missedW++; else missedL++;
+        missedOpp.push(rows[oppIdx].name);
+        continue;
+      }
       const line = myGameLine(mySets > oppSets, rows[oppIdx].rating);
       gamesLog.push({
         o: rows[oppIdx].name, my: mySets, opp: oppSets, w: mySets > oppSets, pts: line.pts,
@@ -574,8 +585,8 @@ function simRegularSeason() {
   const result = {
     key: cfg.key, name: cfg.name, label: cfg.label, games: cfg.games, year: seasonYear(),
     rows: rows.map(r => ({ name: r.name, full: r.full, rating: r.rating, m: r.m, w: r.w, l: r.l, sw: r.sw, sl: r.sl, pts: r.pts, me: !!r.me })),
-    rank: rank, my: { m: me.m, w: me.w, l: me.l, pts: me.pts },
-    rec: rec, log: gamesLog,
+    rank: rank, my: { m: me.m - missed, w: me.w - missedW, l: me.l - missedL, pts: me.pts },
+    rec: rec, log: gamesLog, absent: missed, absentOpp: missedOpp.length ? missedOpp[0] : '',
     highlights: seasonHighlights(gamesLog, rank)
   };
   result.avg = result.my.m ? Math.round(rec.pts / result.my.m * 10) / 10 : 0;
@@ -905,8 +916,37 @@ const SAVE_KEY = 'vb:save:1';
 let G = null;
 let M = null;
 let UI = { screen: 'hub', busy: false, createStep: 1 };
-let DRAFT_CHAR = { name: '', pos: 'OH', hand: 'R', gender: 'M', school: HS_TEAMS[0].short };
+let DRAFT_CHAR = { name: '', pos: 'OH', hand: 'R', gender: 'M', school: HS_TEAMS[0].short, number: 7 };
 const RALLY_MS = 84;
+
+/* ---------------------- 등번호(유니폼 번호) · 1~99 ----------------------- */
+const NUM_MIN = 1, NUM_MAX = 99;
+/* 모바일에서 자주 쓰는 번호 프리셋 — 탭 한 번으로 고를 수 있게 */
+const NUM_PRESETS = [1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 17, 23];
+/* 예전 세이브에 번호가 없으면 포지션별 기본 등번호를 채운다 */
+const POS_DEFAULT_NO = { OH: 7, OP: 11, MB: 4, S: 3, L: 8 };
+
+function normNumber(v) {
+  if (v == null || v === '') return null;
+  const n = Math.round(Number(v));
+  if (!isFinite(n) || n < NUM_MIN || n > NUM_MAX) return null;
+  return n;
+}
+function posDefaultNo(pos) { return POS_DEFAULT_NO[pos] || 10; }
+/* 화면에 쓸 등번호 — 저장값 → 예전 필드(jersey) → 포지션 기본값 순으로 채운다 */
+function jerseyNo() {
+  if (!G) return 10;
+  const n = normNumber(G.number);
+  if (n != null) return n;
+  const old = normNumber(G.jersey);
+  return old != null ? old : posDefaultNo(G.pos);
+}
+
+/* 부상 결장 — 이번 경기는 이미 결장으로 묶여 있는가.
+   회복·휴식으로 컨디션이 올라가도 이번 경기에는 뛸 수 없고, 다음 경기부터 출전한다. */
+function sitOutNow() {
+  return !!(G && ((G.injuryOut || 0) > 0 || G.sitGame));
+}
 
 function save() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* ignore */ }
@@ -919,6 +959,11 @@ function load() {
     if (!g || !g.v || !g.pos) return null;
     // 성별 없는 예전 세이브는 남자부로 이어진다
     if (g.gender !== 'F' && g.gender !== 'M') g.gender = 'M';
+    // 등번호가 없는 예전 세이브 — 기존 무작위 번호(jersey) → 포지션 기본값 순으로 채운다
+    const savedNo = normNumber(g.number) || normNumber(g.jersey) || posDefaultNo(g.pos);
+    if (g.number !== savedNo || g.jersey !== savedNo) { g.number = savedNo; g.jersey = savedNo; }
+    // 부상 결장으로 묶여 있으면 이번 경기도 결장으로 본다
+    if (g.sitGame == null) g.sitGame = (g.injuryOut || 0) > 0;
     // older saves: replace the old fictional school with a real one, fill new fields
     if (g.colYear == null) g.colYear = 0;
     if (g.proStartYear == null) g.proStartYear = 0;
@@ -1002,7 +1047,7 @@ function load() {
 function resetGame() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { }
   G = null; M = null;
-  DRAFT_CHAR = { name: '', pos: 'OH', hand: 'R', gender: (DRAFT_CHAR && DRAFT_CHAR.gender) || 'M', school: '' };
+  DRAFT_CHAR = { name: '', pos: 'OH', hand: 'R', gender: (DRAFT_CHAR && DRAFT_CHAR.gender) || 'M', school: '', number: pick(NUM_PRESETS) };
   DRAFT_CHAR.school = pick(poolOf('hs', DRAFT_CHAR.gender)).short;
   UI.screen = 'create';
   UI.createStep = 1;
@@ -1010,9 +1055,10 @@ function resetGame() {
   window.scrollTo(0, 0);
 }
 
-function newGame(name, posKey, hand, school, gender) {
+function newGame(name, posKey, hand, school, gender, number) {
   const p = POS[posKey];
   const g = gender === 'F' ? 'F' : 'M';
+  const nom = normNumber(number) || posDefaultNo(posKey);
   const stats = {};
   for (const k in p.base) stats[k] = clamp(p.base[k] + rnd(-3, 3), 1, GROW_CAP);
   if (hand === 'L') {
@@ -1025,7 +1071,7 @@ function newGame(name, posKey, hand, school, gender) {
   }
   return {
     v: 3, created: Date.now(),
-    name: name, pos: posKey, hand: hand, gender: g, jersey: rnd(2, 27),
+    name: name, pos: posKey, hand: hand, gender: g, number: nom, jersey: nom, sitGame: false,
     age: 16, stage: 'hs', yearIndex: 1, colYear: 0, proYear: 0, turn: 0,
     hsSchool: hsTeamByShort(school, g).short, proStartYear: 0,
     stats: stats,
@@ -1173,6 +1219,8 @@ function advanceCalendar() {
     G.injuryOut--;
     if (G.injuryOut === 0) G.fatigue = clamp(G.fatigue - 12, 0, 100);
   }
+  /* 턴이 넘어가면 이번 턴 경기는 이미 지나갔다 — 결장 표시를 결장 턴 수에 맞춘다 */
+  G.sitGame = (G.injuryOut || 0) > 0;
   save();
 }
 
@@ -1330,35 +1378,44 @@ const AGE_CAP = 45;
 const AGING_PHYS = ['spike', 'block', 'stamina', 'serve'];
 const AGING_TECH = ['receive', 'mental'];
 
-/* 나이에 따른 하락 계수: 33~35 완만, 36~38 뚜렷, 39~41 빠름, 42~45 급격 */
+/* 나이에 따른 하락 계수: 33~35 완만, 36~37 뚜렷, 38~41 급격한 노쇠화, 42~45 더 급격 */
 function agingFactor(age) {
   if (age < AGING_START) return 0;
   if (age <= 35) return 1.35;
-  if (age <= 38) return 1.9;
-  if (age <= 41) return 2.5;
-  return 3.4;
+  if (age <= 37) return 1.9;
+  if (age <= 41) return 3.0;
+  return 4.2;
 }
+
+/* 만 38세 시즌을 마치면(39세 진입부터) 매 시즌 종합 능력치가 5 내외로 떨어진다.
+   주요 스탯이 한 시즌에 4~7씩 빠지므로 전성기 기량을 유지하기 어렵다. */
+const DECLINE_AGE = 38;
 
 /* 시즌 결산 시 호출 — 신체 스탯은 크게, 수비·토스/멘탈은 완만하게 하락 */
 function applyAging(age) {
   const f = agingFactor(age);
   if (!f) return null;
+  const decline = age >= DECLINE_AGE;                 // 급격한 노쇠화 구간
+  const physLo = age >= 42 ? 5 : 4;
+  const physHi = age >= 42 ? 8 : 7;
   const deltas = {};
   AGING_PHYS.forEach(k => {
     const w = k === 'serve' ? 0.7 : k === 'spike' ? 0.9 : 1;
     let d = Math.round(f * w * (0.55 + Math.random() * 0.75));
     if (d < 1) d = 1;
+    if (decline) d = Math.max(d, Math.max(1, Math.round(rnd(physLo, physHi) * w)));
     deltas[k] = -d;
   });
   AGING_TECH.forEach(k => {
     let d = Math.round(f * 0.45 * (0.4 + Math.random() * 0.9));
-    if (age >= 40 && d < 1) d = 1;
+    if (decline) d = Math.max(d, rnd(3, 5));
+    else if (age >= 40 && d < 1) d = 1;
     if (d > 0) deltas[k] = -d;
   });
   Object.keys(deltas).forEach(k => {
     G.stats[k] = clamp(G.stats[k] + deltas[k], 15, GROW_CAP);
   });
-  G.aging = { age: age, deltas: deltas, factor: f, year: seasonYear() };
+  G.aging = { age: age, deltas: deltas, factor: f, decline: decline, year: seasonYear() };
   return G.aging;
 }
 
@@ -1368,7 +1425,7 @@ function agingText(a) {
   AGING_PHYS.concat(AGING_TECH).forEach(k => {
     if (a.deltas[k]) parts.push(STATS.find(s => s.k === k).n + ' ' + a.deltas[k]);
   });
-  return parts.join(' · ');
+  return (a.decline ? '급격한 노쇠화 — ' : '') + parts.join(' · ');
 }
 
 /* 34세 이상 + 기량 하락/저조한 활약이면 구단이 은퇴를 권유
@@ -1512,7 +1569,7 @@ function faHTML(ev) {
   }).join('');
 
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">' + seasonYear() + ' FA 시장</div>' +
+    '<div class="evhead"><div class="evkick">' + seasonYear() + ' FA 시장 · No. ' + jerseyNo() + '</div>' +
     '<h2>자유계약 <em>FA</em></h2>' +
     '<p>계약이 만료되었습니다. 이적할 구단을 고르거나<br>친정팀과 다시 계약할 수 있습니다.</p></div>' +
     '<div class="kv">' +
@@ -2091,6 +2148,19 @@ function createProfileHTML() {
     '<div class="field"><div class="fl"><span class="lbl">포지션</span></div>' +
     '<div class="posgrid">' + cards + '</div></div>' +
 
+    '<div class="field"><div class="fl"><span class="lbl">등번호</span><span class="fhn">1 ~ 99 · 유니폼 번호</span></div>' +
+    '<div class="numrow">' +
+    '<div class="numbox"><span class="nhash">#</span>' +
+    '<input class="numinput" id="pnumber" type="text" inputmode="numeric" autocomplete="off" maxlength="2" ' +
+    'placeholder="7" value="' + (normNumber(DRAFT_CHAR.number) || '') + '" aria-label="등번호 1에서 99">' +
+    '</div>' +
+    '<button class="numrand" id="numrand" type="button">🎲 랜덤</button>' +
+    '</div>' +
+    '<div class="numchips">' + NUM_PRESETS.map(n =>
+      '<button class="numchip' + (normNumber(DRAFT_CHAR.number) === n ? ' on' : '') + '" data-num="' + n + '" type="button">' + n + '</button>').join('') +
+    '</div>' +
+    '<div class="hint" style="margin-top:10px">허브 선수 카드와 은퇴 총결산에 <b>No. ' + (normNumber(DRAFT_CHAR.number) || posDefaultNo(DRAFT_CHAR.pos)) + '</b> 로 표시됩니다. 자주 쓰는 번호를 탭하거나 직접 입력하세요.</div></div>' +
+
     '<div class="field"><div class="fl"><span class="lbl">주 사용 손</span></div>' +
     '<div class="seg">' +
     '<button class="segbtn' + (hand === 'R' ? ' on' : '') + '" data-hand="R"><div class="sl">오른손</div><div class="ss">안정적인 각도 · 스파이크 +1</div></button>' +
@@ -2137,6 +2207,30 @@ function bindCreate() {
   if (nameEl) {
     nameEl.addEventListener('input', () => { DRAFT_CHAR.name = nameEl.value; });
   }
+
+  /* 등번호 — 숫자만 받고 1~99로 다듬는다 */
+  const numEl = $('#pnumber');
+  const setNumber = v => {
+    DRAFT_CHAR.number = v;
+    render();
+  };
+  if (numEl) {
+    numEl.addEventListener('input', () => {
+      const clean = numEl.value.replace(/[^0-9]/g, '').slice(0, 2);
+      if (clean !== numEl.value) numEl.value = clean;
+      const n = normNumber(clean);
+      DRAFT_CHAR.number = n != null ? n : (clean === '' ? null : DRAFT_CHAR.number);
+      // 입력 중에는 화면을 다시 그리지 않고, 프리셋 선택 상태만 바뀌도록 둔다
+      $$('.numchip').forEach(c => c.classList.toggle('on', n != null && +c.dataset.num === n));
+    });
+    numEl.addEventListener('blur', () => {
+      if (normNumber(DRAFT_CHAR.number) == null) { DRAFT_CHAR.number = posDefaultNo(DRAFT_CHAR.pos); render(); }
+    });
+  }
+  $$('[data-num]').forEach(b => b.onclick = () => setNumber(+b.dataset.num));
+  const rndBtn = $('#numrand');
+  if (rndBtn) rndBtn.onclick = () => setNumber(rnd(NUM_MIN, 30));
+
   $$('[data-pos]').forEach(b => b.onclick = () => { DRAFT_CHAR.pos = b.dataset.pos; render(); });
   $$('[data-hand]').forEach(b => b.onclick = () => { DRAFT_CHAR.hand = b.dataset.hand; render(); });
   $$('[data-gender]').forEach(b => b.onclick = () => {
@@ -2151,6 +2245,9 @@ function bindCreate() {
   if (next) next.onclick = () => {
     const nm = (DRAFT_CHAR.name || '').trim();
     if (!nm) { toast('선수 이름을 입력해 주세요'); if (nameEl) nameEl.focus(); return; }
+    const no = normNumber(DRAFT_CHAR.number);
+    if (no == null) { toast('등번호를 1~99 사이로 입력해 주세요'); const el = $('#pnumber'); if (el) el.focus(); return; }
+    DRAFT_CHAR.number = no;
     UI.createStep = 2;
     render();
     window.scrollTo(0, 0);
@@ -2165,7 +2262,9 @@ function bindCreate() {
   if (s) s.onclick = () => {
     const nm = (DRAFT_CHAR.name || '').trim();
     if (!nm) { UI.createStep = 1; render(); toast('선수 이름을 입력해 주세요'); return; }
-    G = newGame(nm.slice(0, 10), DRAFT_CHAR.pos, DRAFT_CHAR.hand, DRAFT_CHAR.school, DRAFT_CHAR.gender);
+    const no = normNumber(DRAFT_CHAR.number);
+    if (no == null) { UI.createStep = 1; render(); toast('등번호를 1~99 사이로 입력해 주세요'); return; }
+    G = newGame(nm.slice(0, 10), DRAFT_CHAR.pos, DRAFT_CHAR.hand, DRAFT_CHAR.school, DRAFT_CHAR.gender, no);
     save();
     UI.screen = 'hub';
     render();
@@ -2204,7 +2303,7 @@ function hubHTML() {
     ? leagueNameOf(L) + ' · ' + seasonYear()
     : G.team.league + ' · ' + seasonYear();
 
-  const injuryBlock = G.injuryOut > 0;
+  const injuryBlock = sitOutNow();
 
   const lg = G.season.lg, po = G.season.po;
   const prep = G.season.prep || { train: 0, rest: 0, media: 0 };
@@ -2217,11 +2316,13 @@ function hubHTML() {
   if (!lg) {
     actHTML += '<button class="act primary wide" data-act="league">' + icon('match') +
       '<div class="at">' + (G.stage === 'hs' || isSemi() ? '리그전 자동 진행' : '정규리그 자동 진행') + '</div>' +
-      '<div class="as">' + esc(lgInfo.name) + ' ' + lgInfo.games + '경기 자동 시뮬 · 순위표 + 개인 기록</div></button>';
+      '<div class="as">' + esc(lgInfo.name) + ' ' + lgInfo.games + '경기 자동 시뮬 · 순위표 + 개인 기록' +
+      ((G.injuryOut || 0) > 0 ? ' · <b style="color:var(--danger)">부상 결장 ' + G.injuryOut + '경기</b>' : '') + '</div></button>';
     actHTML += '<button class="act" data-act="train"' + (prep.train >= pmax.train ? ' disabled' : '') + '>' + icon('train') +
       '<div class="at">개인 훈련</div><div class="as">' + (prep.train >= pmax.train ? '이번 시즌 훈련 완료' : '빠른 성장 · ✨대성공/🔥돌파 · ' + (pmax.train - prep.train) + '회 남음') + '</div></button>';
     actHTML += '<button class="act" data-act="rest"' + (prep.rest >= pmax.rest ? ' disabled' : '') + '>' + icon('rest') +
-      '<div class="at">휴식 / 재활</div><div class="as">' + (prep.rest >= pmax.rest ? '이번 시즌 휴식 완료' : '피로 −35 · ' + (pmax.rest - prep.rest) + '회 남음') + '</div></button>';
+      '<div class="at">휴식 / 재활</div><div class="as">' + (prep.rest >= pmax.rest ? '이번 시즌 휴식 완료'
+        : ((G.injuryOut || 0) > 0 ? '치료는 되지만 결장 ' + G.injuryOut + '경기는 그대로' : '피로 −35 · ' + (pmax.rest - prep.rest) + '회 남음')) + '</div></button>';
     if (G.stage === 'pro') {
       actHTML += '<button class="act" data-act="media"' + (prep.media >= pmax.media ? ' disabled' : '') + '>' + icon('media') +
         '<div class="at">미디어 · 협상</div><div class="as">' + (prep.media >= pmax.media ? '이번 시즌 일정 종료' : (ovs && G.adapt < 75 ? '현지 적응 · 인기' : '팬 인기 · 연봉') + ' · ' + (pmax.media - prep.media) + '회 남음') + '</div></button>';
@@ -2233,11 +2334,14 @@ function hubHTML() {
   } else if (poLive) {
     actHTML += '<button class="act primary wide" data-act="post"' + (injuryBlock ? ' disabled' : '') + '>' + icon('match') +
       '<div class="at">' + cur.name + ' ' + (cur.myW + cur.oppW + 1) + '차전</div>' +
-      '<div class="as">' + (injuryBlock ? '부상 결장 ' + G.injuryOut + '턴' : 'vs ' + esc(cur.oppShort) + ' · 시리즈 ' + cur.myW + ' : ' + cur.oppW + ' · ' + (cur.need === 1 ? '단판 승부' : cur.need === 2 ? '2선승제' : '3선승제')) + '</div>' +
+      '<div class="as">' + (injuryBlock
+        ? '부상 결장 · 이번 경기 출전 불가' + ((G.injuryOut || 0) > 1 ? ' (' + G.injuryOut + '경기 남음)' : '')
+        : 'vs ' + esc(cur.oppShort) + ' · 시리즈 ' + cur.myW + ' : ' + cur.oppW + ' · ' + (cur.need === 1 ? '단판 승부' : cur.need === 2 ? '2선승제' : '3선승제')) + '</div>' +
       (injuryBlock ? '<span class="lock">결장</span>' : '') + '</button>';
     if (injuryBlock) {
       actHTML += '<button class="act" data-act="treat">' + icon('rest') +
-        '<div class="at">치료 · 재활</div><div class="as">결장 ' + G.injuryOut + '턴 중 · 1턴 회복</div></button>';
+        '<div class="at">치료 · 재활</div><div class="as">이번 경기는 결장 · 팀이 대신 경기를 치릅니다' +
+        ((G.injuryOut || 0) > 1 ? ' · ' + ((G.injuryOut || 0) - 1) + '경기 더 결장' : ' · 다음 경기부터 복귀') + '</div></button>';
     }
     actHTML += '<button class="act" data-act="leagueview">' + icon('trend') +
       '<div class="at">순위표 · 기록</div><div class="as">정규리그 ' + lg.rank + '위 · 개인 기록</div></button>';
@@ -2262,7 +2366,8 @@ function hubHTML() {
     ? '<div class="section">' +
       '<div class="sec-head"><h2>정규리그 최종 순위</h2><div class="ov"><b>' + lg.rank + '</b>위 · ' + lg.my.w + '승 ' + lg.my.l + '패</div></div>' +
       leagueTableHTML(lg) +
-      '<div class="lgnote">' + lg.games + '경기 · 상위 ' + ((po && po.cut) || 4) + '팀 포스트시즌 진출</div>' +
+      '<div class="lgnote">' + lg.games + '경기 · 상위 ' + ((po && po.cut) || 4) + '팀 포스트시즌 진출' +
+      (lg.absent ? ' · <b style="color:var(--danger)">부상 결장 ' + lg.absent + '경기</b>' : '') + '</div>' +
       '</div>' +
       '<div class="section">' +
       '<div class="sec-head"><h2>내 시즌 기록</h2><div class="ov">' + POS[G.pos].name + '</div></div>' +
@@ -2293,7 +2398,7 @@ function hubHTML() {
 
     '<div class="idcard">' +
     '<div class="id-top">' +
-    '<div class="jersey">' + G.jersey + '</div>' +
+    '<div class="jersey" title="등번호"><span class="jno">No.</span><span class="jn">' + jerseyNo() + '</span></div>' +
     '<div class="who">' +
     '<div class="pname">' + esc(G.name) + '</div>' +
     '<div class="badges"><span class="badge pos">' + p.code + '</span>' +
@@ -2332,6 +2437,12 @@ function hubHTML() {
     '</div>' +
 
     '<div class="acts">' + actHTML + '</div>' +
+
+    /* 어느 단계에서든 바로 은퇴 — 확인 시트를 거친다 */
+    '<div class="retirewrap">' +
+    '<button class="btn ghost retirebtn" id="retirenow">현역 은퇴</button>' +
+    '<div class="rthin">' + stageLabel() + ' 단계 · 지금까지 기록으로 총결산</div>' +
+    '</div>' +
 
     '<div class="foot"><span class="fnote">' + esc(G.team.name) + ' · ' + stageLabel() + '<br>커리어 ' + G.career.m + '경기 ' + G.career.w + '승 ' + G.career.l + '패 · ' +
     (G.pos === 'L' ? '리시브 정확 ' + (G.career.rcvOk || 0) + '개 · 디그 ' + (G.career.dig || 0) + '개' : G.career.pts + '점') + '</span>' +
@@ -2415,7 +2526,8 @@ function leagueHTML() {
     '<div class="section" style="margin-top:18px">' +
     '<div class="sec-head"><h2>최종 순위표</h2><div class="ov">' + lg.rows.length + '개 팀 · ' + lg.games + '경기</div></div>' +
     leagueTableHTML(lg) +
-    '<div class="lgnote">상위 ' + ((po && po.cut) || 4) + '팀 포스트시즌 진출</div>' +
+    '<div class="lgnote">상위 ' + ((po && po.cut) || 4) + '팀 포스트시즌 진출' +
+    (lg.absent ? ' · <b style="color:var(--danger)">부상 결장 ' + lg.absent + '경기</b>' : '') + '</div>' +
     '</div>' +
 
     '<div class="section">' +
@@ -2471,6 +2583,19 @@ function bindHub() {
     });
     if (ok) resetGame();
   };
+  /* 상시 현역 은퇴 — 실수로 탭해도 확인 시트에서 한 번 더 물어본다 */
+  const rn = $('#retirenow');
+  if (rn) rn.onclick = async () => {
+    if (UI.busy) return;
+    const ok = await confirmSheet({
+      title: '정말 현역에서 은퇴할까요?',
+      sub: '지금까지 기록으로 총결산이 진행됩니다.',
+      yes: '은퇴 확정',
+      no: '계속 뛰기'
+    });
+    if (!ok) return;
+    retireNow(stageLabel() + ' 무대에서 스스로 현역 은퇴를 선택했습니다.');
+  };
 }
 
 function onAction(act) {
@@ -2481,13 +2606,7 @@ function onAction(act) {
   else if (act === 'league') runLeague();
   else if (act === 'post') startPostMatch();
   else if (act === 'seasonend') endSeasonNow();
-  else if (act === 'treat') {
-    G.injuryOut = Math.max(0, G.injuryOut - 1);
-    G.fatigue = clamp(G.fatigue - 12, 0, 100);
-    save();
-    toast(G.injuryOut > 0 ? '재활 중 · 결장 ' + G.injuryOut + '턴' : '부상 회복 완료');
-    render();
-  }
+  else if (act === 'treat') doTreat();
   else if (act === 'trade') doTradeRequest();
   else if (act === 'leagueview') { UI.screen = 'league'; render(); }
 }
@@ -2501,6 +2620,9 @@ function runLeague() {
   setTimeout(() => {
     const res = simRegularSeason();
     applySeasonResult(res);
+    /* 시즌 중 부상 결장은 이번 리그에서 모두 소화됐다 */
+    G.injuryOut = 0;
+    G.sitGame = false;
     UI.busy = false;
     UI.screen = 'league';
     save();
@@ -2515,7 +2637,7 @@ function startPostMatch() {
   const po = G.season.po;
   const r = poRound();
   if (!po || !r || po.done || UI.busy) return;
-  if (G.injuryOut > 0) { toast('부상으로 결장 중입니다'); return; }
+  if (sitOutNow()) { toast('부상 결장 중입니다 · 다음 경기부터 출전할 수 있어요'); return; }
   const kind = G.stage === 'hs' ? 'hs-cup' : G.stage === 'college' ? 'col-cup'
     : isOverseas() ? 'os-cup' : 'pro-playoff';
   startMatch(kind, {
@@ -2643,20 +2765,73 @@ async function doTrain(g, eff) {
 
 function doRest() {
   const before = G.fatigue;
+  const injured = (G.injuryOut || 0) > 0;
   G.season.prep.rest = (G.season.prep.rest || 0) + 1;
   G.fatigue = clamp(G.fatigue - 35, 0, 100);
   G.injuryRisk = clamp(G.injuryRisk - 14, 0, 100);
   G.stats.mental = clamp(G.stats.mental + 1, 1, GROW_CAP);
-  if (G.injuryOut > 0) {
-    G.injuryOut = Math.max(0, G.injuryOut - 1);
-  }
+  /* 부상 결장은 컨디션이 아니라 경기로 소화한다 — 휴식으로는 결장이 줄지 않는다 */
+  if (injured) G.sitGame = true;
   const healed = before - G.fatigue;
   save();
+  const rows = row('피로도', '−' + healed, 'up') + row('부상 위험', '−14', 'up') + row('멘탈', '+1', 'up') +
+    (injured ? row('부상 결장', G.injuryOut + '경기 · 다음 경기부터 복귀', 'down') : '');
   showResultSheet({
     title: '휴식 & 재활',
-    sub: '몸을 회복했습니다. 체력 관리도 실력입니다.',
-    rows: row('피로도', '−' + healed, 'up') + row('부상 위험', '−14', 'up') + row('멘탈', '+1', 'up')
+    sub: injured
+      ? '몸은 회복됐지만 결장은 경기로 소화합니다. 부상 결장 ' + G.injuryOut + '경기는 출전하지 못하고, 그 경기들은 팀이 대신 치릅니다.'
+      : '몸을 회복했습니다. 체력 관리도 실력입니다.',
+    rows: rows
   }).then(finishAction);
+}
+
+/* 치료 · 재활 — 컨디션은 회복되지만 이번 경기는 이미 결장이다.
+   해당 경기는 팀이 대신 치르고, 결장을 다 소화한 다음 경기부터 출전한다. */
+function doTreat() {
+  if (UI.busy) return;
+  const wasOut = Math.max(1, G.injuryOut || 0);
+  G.injuryOut = Math.max(0, wasOut - 1);
+  G.fatigue = clamp(G.fatigue - 12, 0, 100);
+  G.injuryRisk = clamp(G.injuryRisk - 8, 0, 100);
+  G.stats.mental = clamp(G.stats.mental + 1, 1, GROW_CAP);
+  /* 이번 경기를 결장으로 소화 — 포스트시즌이면 팀이 선수 없이 치른 결과가 시리즈에 반영된다 */
+  const missed = simMissedGame();
+  G.sitGame = G.injuryOut > 0;
+  save();
+  let rows = row('이번 경기', '결장 (출전 불가)', 'down');
+  if (missed) {
+    rows += row('팀 경기 결과', (missed.win ? '승리' : '패배') + ' ' + missed.sets, missed.win ? 'up' : 'down');
+    if (missed.info) {
+      rows += row('시리즈', missed.info.myW + ' : ' + missed.info.oppW + (missed.info.need > 1 ? ' (' + missed.info.need + '선승제)' : ' (단판)'), '');
+      if (missed.info.eliminated) rows += row('포스트시즌', '탈락', 'down');
+      if (missed.info.champion) rows += row('포스트시즌', '우승', 'gold');
+    }
+  }
+  rows += row('회복', G.injuryOut > 0 ? '결장 ' + G.injuryOut + '경기 남음' : '회복 완료', G.injuryOut > 0 ? 'down' : 'up');
+  rows += row('복귀', G.injuryOut > 0 ? '결장을 모두 소화한 뒤' : '다음 경기부터 출전', 'up');
+  showResultSheet({
+    title: '치료 · 재활',
+    sub: G.injuryOut > 0
+      ? '이번 경기는 결장입니다. 팀이 대신 치렀고, ' + G.injuryOut + '경기를 더 결장한 뒤 복귀합니다.'
+      : '이번 경기는 결장입니다. 팀이 대신 치렀고, 다음 경기부터 출전할 수 있습니다.',
+    rows: rows
+  }).then(finishAction);
+}
+
+/* 결장한 경기의 팀 결과 — 포스트시즌 진행 중이면 선수 없이 시뮬레이션한다 */
+function simMissedGame() {
+  const po = G.season && G.season.po;
+  const r = (po && po.rounds && po.rounds.length && !po.done) ? poRound() : null;
+  if (!r) return null;
+  const teamRating = (G.team && G.team.rating) || 70;
+  const diff = teamRating - (r.oppRating || 70);
+  const pWin = clamp(0.5 + diff * 0.012, 0.18, 0.82);
+  const win = Math.random() < pWin;
+  const need = r.need || 1;
+  const mySets = win ? need : rnd(0, Math.max(0, need - 1));
+  const oppSets = win ? rnd(0, Math.max(0, need - 1)) : need;
+  const info = recordPostGame(win, mySets, oppSets);
+  return { win: win, sets: mySets + ' : ' + oppSets, info: info };
 }
 
 function openMedia() {
@@ -2816,7 +2991,7 @@ function rallyPointP() {
 
 function doMatch() {
   if (UI.busy) return;
-  if (G.injuryOut > 0) { toast('부상으로 결장 중입니다'); return; }
+  if (sitOutNow()) { toast('부상 결장 중입니다 · 다음 경기부터 출전할 수 있어요'); return; }
   startMatch(matchKind());
 }
 
@@ -3207,13 +3382,14 @@ function applyMatchResult(win) {
     if (bonus > 0) { G.assets += bonus; rows.push(row('승리 수당', '+' + wonText(bonus), 'gold')); }
   }
 
-  // injury roll
+  // injury roll — 다음 경기부터 결장이고, 이번 경기(방금 치른 경기)는 이미 출전했다
   if (G.injuryRisk > 62 && Math.random() < 0.28) {
     const turns = rnd(1, 2);
     G.injuryOut = turns;
+    G.sitGame = true;
     G.fatigue = clamp(G.fatigue + 15, 0, 100);
     G.injuryRisk = clamp(G.injuryRisk - 20, 0, 100);
-    rows.push(row('부상', turns + '턴 결장', 'down'));
+    rows.push(row('부상', turns + '경기 결장 · 회복해도 다음 경기부터', 'down'));
   }
   save();
   return rows;
@@ -3669,7 +3845,7 @@ function transferHTML(off) {
   const cur = L.sym + (off.salary >= 1e6 ? (off.salary / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(off.salary / 1e3) + 'K');
   const diff = krw - salaryKRW();
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">해외 이적 오퍼</div>' +
+    '<div class="evhead"><div class="evkick">해외 이적 오퍼 · No. ' + jerseyNo() + '</div>' +
     '<h2>해외 리그 <em>오퍼</em></h2>' +
     '<p>당신의 활약을 지켜본 구단이 접근했습니다.</p></div>' +
     '<div class="offer">' +
@@ -3809,7 +3985,7 @@ function retireOfferHTML(d) {
     slump: '지난 시즌 활약이 기대에 미치지 못했습니다.'
   }[d.reason] || '구단이 세대교체를 준비하고 있습니다.';
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">시즌 종료 · 구단 면담 · 만 ' + G.age + '세</div>' +
+    '<div class="evhead"><div class="evkick">시즌 종료 · 구단 면담 · 만 ' + G.age + '세 · No. ' + jerseyNo() + '</div>' +
     '<h2>은퇴 <em>권유</em></h2>' +
     '<p>구단이 현역 은퇴를 권유했습니다.<br>' + esc(why) + '</p></div>' +
     '<div class="kv">' +
@@ -3845,7 +4021,7 @@ function bindRetireOffer(ev) {
 
 function veteranOfferHTML(offers) {
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">현역 연장 · 만 ' + G.age + '세</div>' +
+    '<div class="evhead"><div class="evkick">현역 연장 · 만 ' + G.age + '세 · No. ' + jerseyNo() + '</div>' +
     '<h2>타 구단 <em>영입 제안</em></h2>' +
     '<p>현역 연장을 선택했습니다. 제안을 보낸 구단입니다.<br>한 곳을 고르면 다음 시즌도 코트에 섭니다.</p></div>' +
     '<div class="teamlist">' + offers.map((o, i) => {
@@ -3929,9 +4105,10 @@ function retireHTML() {
     '<div class="bigresult"><div class="grade">' + grade.g + '</div><div class="gl2">커리어 등급</div></div>' +
     '<div class="tcard">' +
     '<div class="th"><div class="tname">' + esc(G.name) + '</div>' +
-    '<div class="tsub">' + POS[G.pos].code + ' · ' + POS[G.pos].name + ' · ' + (G.hand === 'L' ? '왼손' : '오른손') + '</div>' +
+    '<div class="tsub">No. ' + jerseyNo() + ' · ' + POS[G.pos].code + ' · ' + POS[G.pos].name + ' · ' + (G.hand === 'L' ? '왼손' : '오른손') + '</div>' +
     '<div class="teamflow" style="margin-top:10px">' + esc(teamFlow()) + '</div></div>' +
     '<div class="tb">' +
+    row('등번호', 'No. ' + jerseyNo()) +
     row('은퇴 나이', '만 ' + G.age + '세') +
     row('통산 경기', c.m + '경기 ' + c.w + '승 ' + c.l + '패') +
     row('승률', (winRate() * 100).toFixed(1) + '%', 'up') +

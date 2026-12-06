@@ -150,10 +150,52 @@ input{font-family:inherit}
 }
 .id-top{display:flex;align-items:flex-start;gap:12px;position:relative;z-index:1}
 .jersey{
-  font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:52px;line-height:.84;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:52px;padding:2px 2px 0;
+}
+.jersey .jno{
+  font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;letter-spacing:.14em;
+  color:var(--dim);line-height:1;
+}
+.jersey .jn{
+  font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:44px;line-height:.92;
   color:var(--accent);letter-spacing:-.02em;
   text-shadow:0 2px 18px rgba(96,165,250,.22);
 }
+
+/* ---------- 등번호 입력 (선수 생성 1단계) ---------- */
+.fhn{font-size:12px;color:var(--faint);font-weight:600}
+.numrow{display:flex;gap:8px;align-items:stretch}
+.numbox{
+  flex:1;display:flex;align-items:center;gap:7px;padding:0 14px;border-radius:12px;
+  border:1px solid var(--line);background:var(--panel-inset);
+}
+.numbox:focus-within{border-color:rgba(96,165,250,.6);background:#1a2537}
+.nhash{font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:700;color:var(--dim)}
+.numinput{
+  flex:1;min-width:0;padding:13px 0;border:0;background:transparent;color:var(--ink);
+  font-family:'Barlow Condensed','Black Han Sans',sans-serif;font-size:24px;font-weight:700;
+  letter-spacing:.01em;outline:none;
+}
+.numinput::placeholder{color:var(--faint);font-weight:600}
+.numrand{
+  flex:0 0 auto;padding:0 16px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel-inset);color:var(--muted);font-size:14px;font-weight:700;white-space:nowrap;
+}
+.numrand:active{transform:scale(.97)}
+.numchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.numchip{
+  min-width:41px;padding:9px 0;border-radius:9px;border:1px solid var(--line);
+  background:var(--panel-inset);color:var(--muted);
+  font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;
+}
+.numchip:active{transform:scale(.96)}
+.numchip.on{border-color:var(--accent);background:rgba(96,165,250,.16);color:#bfdbfe}
+
+/* ---------- 상시 현역 은퇴 버튼 (허브 맨 아래) ---------- */
+.retirewrap{margin-top:22px;padding-top:16px;border-top:1px solid var(--line2)}
+.retirebtn{font-size:16px;color:#fecaca;border-color:rgba(248,113,113,.42);background:rgba(248,113,113,.1)}
+.rthin{margin-top:8px;text-align:center;font-size:12px;color:var(--faint);font-weight:600}
 .who{flex:1;min-width:0}
 .pname{
   font-family:'Black Han Sans',sans-serif;font-size:27px;line-height:1.1;letter-spacing:-.01em;
