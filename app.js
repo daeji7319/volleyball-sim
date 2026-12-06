@@ -12,6 +12,1678 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+/* ============================================================================
+   🌐 언어 전환 (한국어 / English)
+   화면에 그려진 텍스트 노드와 속성만 바꾼다 — 세이브 데이터·게임 로직·
+   한국어 화면은 손대지 않는다. 그래서 KO 로 되돌리면 원문이 그대로 돌아온다.
+   ========================================================================== */
+const LANG_KEY = 'vb:lang';
+const I18N_HANGUL = /[가-힣]/;
+const I18N_ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
+const DOC_TITLE_KO = '배구선수 키우기 - V-리그·대학 U-리그 커리어 시뮬레이션';
+const DOC_TITLE_EN = 'Volleyball Career Simulator — V-League & College Career';
+
+/* @I18N-DATA-START */
+/* 한국어 문장 → 영어 문장. 화면에 한 덩어리로 찍히는 문장 단위로 적는다.
+   숫자 자리는 # — 어떤 숫자든 같은 문장으로 본다. */
+const I18N_EN = {
+  '운영자에게 후원하기 · 케이뱅크 888004552254 (탭하면 계좌번호 복사)': 'Support the developer · KBank 888004552254 (tap to copy the account number)',
+  '후원': 'Support',
+  '케이뱅크': 'KBank',
+  '언어 / Language': 'Language',
+  '한국어': 'Korean',
+  '로그인 · 클라우드 선수 저장': 'Sign in · cloud save',
+  '로그인 · 저장': 'Sign in · save',
+  '방문자 수': 'Visitors',
+  '이 게임을 하려면 자바스크립트를 켜 주세요.': 'Please turn on JavaScript to play this game.',
+  '계정 · 내 선수': 'Account · my players',
+  '계정 · 클라우드 선수 저장': 'Account · cloud saves',
+  '계정 · 클라우드에 저장한 선수': 'Account · players saved to the cloud',
+  '배구선수': 'Volleyball',
+  '키우기': 'Career',
+  '고교·유스 무대에서 시작해 드래프트, 프로, 해외 리그까지.': 'Start in high school or a youth team, then go through the draft, the pros and overseas leagues.',
+  '당신의 커리어를 직접 만들어 보세요.': 'Build your own career.',
+  '커리어 시뮬레이션': 'career simulation',
+  '선수 정보': 'Player info',
+  '고교 선택': 'Choose a high school',
+  '유스팀 선택': 'Choose a youth team',
+  '선수 이름': 'Player name',
+  '예: 이현우': 'e.g. Liam Park',
+  '국적': 'Nationality',
+  '대표팀 · 커리어 시작 무대': 'National team · where your career starts',
+  '성별': 'Gender',
+  '남자 V-리그 · 남자 고교/대학/실업': 'Men\'s V-League · men\'s HS / college / semi-pro',
+  '여자 V-리그 · 여고/여대부/실업': 'Women\'s V-League · girls\' HS / college / semi-pro',
+  '포지션': 'Position',
+  '주포 · 리시브 겸업': 'Main attacker · reception',
+  '라이트 공격수': 'Right-side attacker',
+  '속공 · 블로킹': 'Quick attack · blocking',
+  '경기 조율': 'Runs the offense',
+  '수비 전문': 'Defense specialist',
+  '등번호': 'Jersey number',
+  '1 ~ 99 · 유니폼 번호': '1–99 · shirt number',
+  '등번호 1에서 99': 'Jersey number from 1 to 99',
+  '🎲 랜덤': '🎲 Random',
+  '허브 선수 카드와 은퇴 총결산에': 'Shown on your player card and career summary as',
+  '로 표시됩니다. 자주 쓰는 번호를 탭하거나 직접 입력하세요.': '. Tap a common number or type your own.',
+  '주 사용 손': 'Dominant hand',
+  '안정적인 각도 · 스파이크 +1': 'Steady angle · Spike +1',
+  '변칙 각도 · 아포짓 보너스': 'Unusual angle · opposite bonus',
+  '오른손잡이': 'Right-handed',
+  '왼손잡이': 'Left-handed',
+  '안정적인 타점과 멘탈 +1. 모든 포지션에서 무난하게 강합니다.': 'Steady contact point and Mental +1. Solid in every position.',
+  '오른쪽(아포짓) 공격과 서브에서 변칙 각도 보너스. 경기 승부처에서': 'Bonus angles on right-side attacks and serves. In clutch moments you get',
+  ', 전용 중계 로그가 나옵니다.': ', plus dedicated commentary lines.',
+  '진행 상황은 자동 저장됩니다.': 'Your progress saves automatically.',
+  '언제 닫아도 이어서 할 수 있어요.': 'Close any time and pick up where you left off.',
+  '선택': 'Choose',
+  '커리어를 시작할 팀을 고르세요.': 'Pick the team where your career begins.',
+  '커리어 시작': 'Start career',
+  '← 이전 단계': '← Back',
+  '다음: 고교 선택': 'Next: high school',
+  '다음: 유스팀 선택': 'Next: youth team',
+  '팀 레이팅이 높을수록 강한 상대와 붙지만,': 'A higher team rating means tougher opponents,',
+  '그만큼 평가도 올라갑니다.': 'but your own rating rises too.',
+  '팀 레이팅이 높을수록 강한 상대와 붙지만,<br>그만큼 평가도 올라갑니다.': 'A higher team rating means tougher opponents, but your own rating rises too.',
+  '8팀 중에서 선택합니다': 'Choose from 8 teams',
+  '팀 레이팅이 높을수록 강한 상대와 붙지만, 그만큼 평가도 올라갑니다.': 'A higher team rating means tougher opponents, but your own rating rises too.',
+  '한국 고교 → KOVO 드래프트·대학·실업 → V-리그 → 해외 진출. 남자부는 병역·병역특례가 적용됩니다.': 'Korean high school → KOVO draft, college or semi-pro → V-League → overseas. Men also serve military duty or get an exemption.',
+  '일본 고교 → 일본 대학 또는': 'Japanese high school → Japanese college or the',
+  '드래프트 → 유럽·V-리그(아시아쿼터) 이적. 한국 병역 대상이 아닙니다.': 'draft → moves to Europe or the V-League (Asian quota). No Korean military service.',
+  '무대 → SV.리그·유럽 빅리그·V-리그(외국인 선수) 오퍼. 한국 병역 대상이 아닙니다.': 'stage → offers from the SV.League, top European leagues and the V-League (import player). No Korean military service.',
+  '→ 자국 프로 리그 → SV.리그·유럽·V-리그(외국인 선수) 이적. 한국 병역 대상이 아닙니다.': '→ your home pro league → moves to the SV.League, Europe or the V-League (import player). No Korean military service.',
+  '커리어를 시작할 팀을 고르세요.<br>팀 레이팅이 높을수록 강한 상대와 붙지만,<br>그만큼 평가도 올라갑니다.': 'Pick where your career begins. A higher team rating means tougher opponents, but your rating rises too.',
+  '생중계': 'LIVE',
+  '컨디션': 'Condition',
+  '부상 위험': 'Injury risk',
+  '현지 적응': 'Adaptation',
+  '소속 리그': 'League',
+  '연봉': 'Salary',
+  '자산': 'Savings',
+  '팬 인기도': 'Popularity',
+  '능력치': 'Attributes',
+  '종합': 'OVR',
+  '수상 기록': 'Honours',
+  '경기': 'Matches',
+  '현역 은퇴': 'Retire now',
+  '단계 · 지금까지 기록으로 총결산': 'stage · summarize your career so far',
+  '새 커리어 시작': 'Start a new career',
+  '정규리그 최종 순위': 'Final regular-season table',
+  '내 시즌 기록': 'My season stats',
+  '포스트시즌': 'Postseason',
+  '순위표 · 기록': 'Standings · stats',
+  '개인 훈련': 'Solo training',
+  '휴식 / 재활': 'Rest / Rehab',
+  '미디어 · 협상': 'Media · Negotiation',
+  '미디어': 'Media',
+  '프로 데뷔 후 해금': 'Unlocks after your pro debut',
+  '시즌 결산': 'Season review',
+  '리그전 자동 진행': 'Simulate the league',
+  '정규리그 자동 진행': 'Simulate the regular season',
+  '트레이드 요청': 'Trade request',
+  '타 구단과 이적 협상 · 1회': 'Negotiate with another club · once',
+  '이번 시즌 요청 완료': 'Already requested this season',
+  '이번 시즌 훈련 완료': 'Training done this season',
+  '이번 시즌 휴식 완료': 'Rest done this season',
+  '이번 시즌 일정 종료': 'No media left this season',
+  '부상 결장': 'Injured',
+  '결장': 'OUT',
+  '치료 · 재활': 'Treatment · Rehab',
+  '⏩ 포스트시즌 스킵': '⏩ Skip the postseason',
+  '부상 결장 중 · 팀이 대신 치릅니다': 'Injured · the team plays without you',
+  '부상 결장 · 이번 경기 출전 불가': 'Injured · cannot play this match',
+  '포스트시즌 스킵': 'Skip the postseason',
+  '선수 카드': 'Player card',
+  '주요 경기 하이라이트': 'Season highlights',
+  '내 시즌 개인 기록': 'My season stats',
+  '최종 순위표': 'Final standings',
+  '최종 순위': 'Final rank',
+  '정규리그 전적': 'Regular-season record',
+  '시즌 득점': 'Season points',
+  '승점': 'Pts',
+  '승률': 'Win rate',
+  '최고 연봉': 'Top salary',
+  '통산 자산': 'Career earnings',
+  '국가대표': 'National team',
+  '트로피': 'Trophy',
+  '아직 트로피가 없습니다': 'No trophies yet',
+  '수상': 'Awards',
+  '연봉 · FA 임박': 'Salary · free agency soon',
+  '득점': 'Points',
+  '경기당 득점': 'Points per match',
+  '공격성공률': 'Attack success',
+  '디그': 'Digs',
+  '서브에이스': 'Aces',
+  '블로킹': 'Blocks',
+  '세트 성공률': 'Set success',
+  '세트 성공': 'Successful sets',
+  '리시브 효율': 'Reception efficiency',
+  '리시브 정확': 'Perfect receptions',
+  '디그 성공': 'Digs',
+  '디그/수비 성공률': 'Dig success',
+  '통산 리시브 효율': 'Career reception efficiency',
+  '통산 리시브 정확': 'Career perfect receptions',
+  '통산 디그': 'Career digs',
+  '통산 디그/수비 성공률': 'Career dig success',
+  '통산 득점': 'Career points',
+  '통산 경기': 'Career matches',
+  '은퇴 나이': 'Retirement age',
+  '최고 종합 능력': 'Peak overall',
+  '커리어 등급': 'Career grade',
+  '커리어 총결산': 'Career summary',
+  '은퇴 ·': 'Retired ·',
+  'MVP / 베스트7': 'MVP / Best 7',
+  '발탁': 'Capped',
+  '아웃사이드 히터 맞춤 훈련': 'Outside hitter training',
+  '아포짓 맞춤 훈련': 'Opposite training',
+  '미들블로커 맞춤 훈련': 'Middle blocker training',
+  '세터 맞춤 훈련': 'Setter training',
+  '리베로 맞춤 훈련': 'Libero training',
+  'OH 전용 훈련 세트입니다. 이번 시즌 집중할 훈련을 고르세요.': 'Training set for outside hitters. Choose what to focus on this season.',
+  'OP 전용 훈련 세트입니다. 이번 시즌 집중할 훈련을 고르세요.': 'Training set for opposites. Choose what to focus on this season.',
+  'MB 전용 훈련 세트입니다. 이번 시즌 집중할 훈련을 고르세요.': 'Training set for middle blockers. Choose what to focus on this season.',
+  'S 전용 훈련 세트입니다. 이번 시즌 집중할 훈련을 고르세요.': 'Training set for setters. Choose what to focus on this season.',
+  'L 전용 훈련 세트입니다. 이번 시즌 집중할 훈련을 고르세요.': 'Training set for liberos. Choose what to focus on this season.',
+  '스파이크 결정력': 'Spike power',
+  '오픈 · 후위 공격 마무리': 'Finishing open and back-row attacks',
+  '리시브 · 수비': 'Reception · defense',
+  '강서브 받아내기 · 코트 커버': 'Taking hard serves · covering the court',
+  '서브 · 백어택': 'Serve · back attack',
+  '서브 압박 · 후위 공격 가담': 'Serving pressure · back-row attack',
+  '체력 · 멘탈': 'Stamina · mental',
+  '풀세트를 버티는 힘': 'The strength to last five sets',
+  '아포짓 강타': 'Opposite power spike',
+  '오른쪽에서 내려찍는 결정타': 'The kill shot from the right side',
+  '블로킹 · 높이': 'Block · height',
+  '상대 오픈 공격 차단': 'Shutting down open attacks',
+  '서브 · 파이프': 'Serve · pipe',
+  '강서브 · 후위 공격': 'Hard serving · back-row attack',
+  '속공 타이밍': 'Quick-attack timing',
+  '세터와 호흡 · 빠른 공격': 'Timing with the setter · fast attacks',
+  '블로킹 벽': 'The blocking wall',
+  '리드 · 이동 블로킹': 'Read block · moving block',
+  '서브 · 위치선정': 'Serve · positioning',
+  '짧은 서브 · 네트 플레이': 'Short serves · play at the net',
+  '점프 · 체력': 'Jump · stamina',
+  '높이를 지키는 점프 근력': 'Jump power that holds the height',
+  '토스 정밀도': 'Setting accuracy',
+  '공격수 손끝에 맞는 토스': 'Sets that meet the hitter’s hands',
+  '경기 운영 · 전술': 'Game management · tactics',
+  '상대 블로킹 읽기 · 조율': 'Reading the block · coordination',
+  '블로킹 · 서브': 'Block · serve',
+  '네트 앞 가담 · 서브 압박': 'Play at the net · serving pressure',
+  '민첩성 · 체력': 'Agility · stamina',
+  '빠른 발과 풀세트 지구력': 'Quick feet and five-set endurance',
+  '서브 리시브': 'Serve reception',
+  '강서브를 정면으로 받아내기': 'Taking hard serves head-on',
+  '디그 · 수비 커버': 'Dig · defensive cover',
+  '몸을 날리는 수비 · 커버': 'Diving defense and cover',
+  '리딩 · 민첩성': 'Leadership · agility',
+  '수비 대형 지휘 · 순발력': 'Directing the defense · quickness',
+  '체력 · 스텝': 'Stamina · footwork',
+  '끝까지 따라가는 발놀림': 'Footwork that never quits',
+  '취소': 'Cancel',
+  '코트 밖에서도 커리어가 만들어집니다.': 'Careers are built off the court too.',
+  '인터뷰 · 방송 출연': 'Interview · TV appearance',
+  '팬 인기도 크게 상승': 'A big popularity boost',
+  'SNS 라이브': 'Live on social media',
+  '가볍게 인기 관리': 'Light popularity upkeep',
+  '에이전트와 연봉 협상': 'Salary talks with your agent',
+  '성적이 좋으면 연봉 상승': 'Good numbers mean a raise',
+  '현지 적응 훈련': 'Adaptation training',
+  '생활 · 언어 적응': 'Life and language',
+  '오늘의 일정을 마쳤습니다.': 'Today’s schedule is done.',
+  '피로도': 'Fatigue',
+  '성장': 'Growth',
+  '계속': 'Continue',
+  '저장 중…': 'Saving…',
+  '로그인 중…': 'Signing in…',
+  '가입 중…': 'Signing up…',
+  '빨리감기 »': 'Fast forward »',
+  '빨리감기': 'Fast forward',
+  '진행': 'Live',
+  '우리 팀 세트가 흔들리며 범실이 나옵니다': 'Our set breaks down and we give away a point',
+  '상대 서브가 리시브를 흔듭니다': 'Their serve rattles our reception',
+  '상대 블로킹이': 'Their block stops',
+  '의 공격을 막아냅니다': '’s attack',
+  '상대 매치포인트 · 막아라': 'Opponent match point · hold them off',
+  '매치포인트! 마지막 한 점을 잡아라': 'Match point! Win the last point',
+  '상대에게 매치포인트. 한 점을 막아내야 경기가 계속됩니다.': 'The opponent has match point. Win this point to stay alive.',
+  '이 한 점을 잡으면 경기가 끝납니다. 어떤 작전으로 마무리할까요?': 'Win this point and the match is over. How do you finish it?',
+  '승부처': 'Clutch',
+  '성공 확률': 'Success chance',
+  '성공': 'SUCCESS',
+  '실패': 'MISS',
+  '결정적인 한 점! 분위기를 가져옵니다': 'A crucial point! The momentum is ours',
+  '상대가 한 점을 가져갑니다': 'The opponent takes the point',
+  '듀스 승부': 'DEUCE',
+  '승부수': 'All-in',
+  '안정': 'Safe',
+  '도박': 'Risky',
+  '변칙': 'Tricky',
+  '강스파이크': 'Power spike',
+  '페인트 연타': 'Tip shot',
+  '서브 에이스 노리기': 'Go for an ace',
+  '블로킹 가담': 'Join the block',
+  '백어택 강타': 'Back-attack blast',
+  '오른쪽 강타': 'Right-side hit',
+  '시간차 페인트': 'Delayed tip',
+  '속공 강타': 'Quick-attack hit',
+  '2단 블로킹': 'Double block',
+  '이동 공격': 'Slide attack',
+  '서브 노리기': 'Go for the serve',
+  '세트 플레이': 'Set play',
+  '덤프 공격': 'Dump attack',
+  '정면 리시브 · 세터 머리 위로': 'Head-on reception · above the setter',
+  '크로스 강타 몸 날려 디그': 'Diving dig on a cross-court hit',
+  '연타 페인트 예측 · 2단 커버': 'Read the tip · second cover',
+  '후위 라인 수비 · 어택 커버': 'Back-row defense · attack cover',
+  '정면 승부로 분위기를 가져옵니다': 'Take the momentum head-on',
+  '블로커 손끝을 노려 각을 만듭니다': 'Use the blocker’s hands for an angle',
+  '강서브로 리시브를 무너뜨립니다': 'Break their reception with a hard serve',
+  '상대 공격을 네트에서 막아냅니다': 'Stop their attack at the net',
+  '후위에서 뛰어올라 결정타': 'Jump from the back row for the kill',
+  '익숙한 각도에서 안정적으로': 'Steady from a familiar angle',
+  '강서브로 상대 리시브를 흔듭니다': 'Rattle their reception with a hard serve',
+  '블로커 타이밍을 빼앗습니다': 'Steal the blocker’s timing',
+  '세터와 호흡해 빠르게 내려찍습니다': 'Snap it down in rhythm with the setter',
+  '벽을 세워 상대 공격을 막습니다': 'Build the wall and stuff their attack',
+  '블로커를 끌고 다니며 각을 만듭니다': 'Drag the blocker and find the angle',
+  '강한 서브로 흐름을 끊습니다': 'Break their rhythm with a hard serve',
+  '블로커를 속이는 세트로 결정타를 만듭니다': 'Fool the blocker and create the kill',
+  '세터가 직접 노려 2차 공격': 'The setter attacks on the second touch',
+  '앞으로 나가 블로킹에 가담': 'Step up and join the block',
+  '흔들림 없이 리시브를 세터 머리 위로 올립니다': 'Float the reception right above the setter',
+  '코트를 가로질러 몸을 던져 받아냅니다': 'Dive across the court to keep it alive',
+  '상대 페인트를 읽고 2단 커버로 받아냅니다': 'Read the tip and cover it',
+  '후위 라인을 지키며 어택 커버까지 소화합니다': 'Hold the back line and cover the attack',
+  '— 강스파이크가 블로커를 뚫고 코트를 갈랐습니다!': '— The power spike splits the block and hits the floor!',
+  '강스파이크가 블로커를 뚫고 코트를 갈랐습니다!': 'The power spike splits the block and hits the floor!',
+  '강타가 블로킹에 막히고 말았습니다.': 'The hit is stuffed by the block.',
+  '페인트가 블로커 손끝을 스치고 아웃!': 'The tip grazes the block and goes out!',
+  '페인트가 코트를 벗어났습니다.': 'The tip sails wide.',
+  '서브가 코트 구석에 꽂히며 에이스!': 'The serve lands in the corner — ace!',
+  '강서브가 네트에 걸렸습니다.': 'The hard serve finds the net.',
+  '2단 블로킹이 상대 강타를 그대로 막아냅니다!': 'The double block stuffs the hit!',
+  '블로킹 손끝을 맞고 공이 밖으로 나갔습니다.': 'The ball glances off the block and out.',
+  '백어택이 블로커 머리 위를 넘어 꽂혔습니다!': 'The back attack flies over the block and lands!',
+  '백어택 타이밍이 어긋났습니다.': 'The back-attack timing is off.',
+  '오른쪽 강타가 라인을 정확히 찔렀습니다!': 'The right-side hit finds the line!',
+  '강타가 수비에 걸렸습니다.': 'The hit is picked up by the defense.',
+  '서브 에이스! 상대 리시브가 완전히 무너졌습니다.': 'Ace! Their reception collapses.',
+  '서브가 아웃되었습니다.': 'The serve goes out.',
+  '시간차에 블로커가 먼저 내려앉았습니다!': 'The delayed hit freezes the blocker!',
+  '상대 블로커가 그대로 버텼습니다.': 'Their blocker holds firm.',
+  '속공이 블로킹 사이를 갈랐습니다!': 'The quick attack splits the block!',
+  '속공이 블로킹에 걸렸습니다.': 'The quick attack is blocked.',
+  '2단 블로킹이 완벽하게 막아냈습니다!': 'The double block shuts it down!',
+  '블로킹 사이로 공이 빠져나갔습니다.': 'The ball slips through the block.',
+  '이동 공격에 상대 블로킹이 무너졌습니다!': 'The slide attack breaks their block!',
+  '이동 공격이 상대 리시브에 걸렸습니다.': 'The slide attack is dug by their defense.',
+  '서브가 상대 리시브를 완전히 흔들었습니다!': 'The serve completely rattles their reception!',
+  '서브가 네트를 맞고 떨어졌습니다.': 'The serve clips the net and drops.',
+  '세트 플레이에 상대 블로킹이 엉켰습니다!': 'The set play tangles their block!',
+  '세트가 상대에게 읽혔습니다.': 'They read the set.',
+  '덤프가 빈자리에 떨어지며 통했습니다!': 'The dump lands in open space!',
+  '덤프가 상대 리베로에게 걸렸습니다.': 'Their libero picks up the dump.',
+  '서브가 코트 깊숙이 꽂혔습니다!': 'The serve buries deep in the court!',
+  '서브가 살짝 아웃되었습니다.': 'The serve drifts just out.',
+  '세터의 블로킹이 상대 공격을 막았습니다!': 'The setter’s block stops their attack!',
+  '블로킹이 늦었습니다.': 'The block is late.',
+  '정면 리시브가 세터 머리 위로 정확히 올라갔습니다!': 'The reception floats perfectly above the setter!',
+  '리시브가 네트 쪽으로 흔들려 공격이 무너졌습니다.': 'The reception drifts to the net and the attack breaks down.',
+  '몸을 던진 디그가 살아나며 역습으로 이어집니다!': 'The diving dig stays up and turns into a counterattack!',
+  '디그가 손끝을 벗어나 코트에 떨어졌습니다.': 'The dig slips past and hits the floor.',
+  '예측한 자리로 2단 커버가 붙어 랠리를 살렸습니다!': 'The second cover is right there — the rally lives!',
+  '상대가 각도를 바꿔 커버가 비었습니다.': 'They change the angle and the cover is exposed.',
+  '후위 라인 수비가 완벽했습니다. 어택 커버까지 이어집니다!': 'Perfect back-row defense, and the attack cover follows!',
+  '후위 라인이 뚫리며 상대 공격이 꽂혔습니다.': 'The back line is broken and their attack lands.',
+  '— 오픈 공격을 강하게 때려냅니다': '— Rips an open attack',
+  '— 후위에서 터지는 강타': '— A blast from the back row',
+  '— 블로커를 등지고 각을 만드는 페인트': '— Turns the block and tips it in',
+  '— 라인을 꿰뚫는 크로스': '— A cross that threads the line',
+  '— 백어택을 통렬하게 꽂습니다': '— Slams a back attack',
+  '— 오른쪽에서 내려찍는 강타': '— A hammer from the right',
+  '— 오포짓 특유의 각도를 만듭니다': '— Finds the opposite’s angle',
+  '— 블로커 위로 넘기는 터치아웃': '— Touch-out over the block',
+  '— 속공을 빠르게 내려찍습니다': '— Snaps a quick attack down',
+  '— 퀵오픈이 그대로 통합니다': '— The quick open hits clean',
+  '— 이동 공격으로 블로커를 흔듭니다': '— The slide shakes the blocker',
+  '— 원블로킹으로 상대 공격을 막아냅니다': '— A solo block stuffs the attack',
+  '— 세트 플레이로 상대 블로킹을 흔듭니다': '— The set play moves their block',
+  '— 절묘한 덤프로 빈자리를 찌릅니다': '— A clever dump finds the gap',
+  '— 2차 공격으로 흐름을 바꿉니다': '— A second-touch attack swings the flow',
+  '— 블로킹에 가담해 길을 막습니다': '— Joins the block and closes the line',
+  '— 몸을 날려 디그를 성공시킵니다': '— Dives and digs it up',
+  '— 정확한 리시브로 공격의 발판을 만듭니다': '— A clean reception sets up the attack',
+  '— 상대 강타를 온몸으로 받아냅니다': '— Takes the hit with the whole body',
+  '— 코트를 가로지르는 수비로 랠리를 살립니다': '— A cross-court save keeps the rally alive',
+  '— 2단 커버로 흔들린 공을 세터에게 연결합니다': '— The second cover feeds the shaken ball to the setter',
+  '— 후위 라인에서 어택 커버를 완벽하게 소화합니다': '— Perfect attack cover from the back line',
+  '— 완벽한 리시브 → 세터 머리 위로, 팀 공격이 터집니다': '— Perfect reception → setter sets it, the attack lands',
+  '— 몸을 날린 디그! 2단 커버로 연결해 랠리를 살립니다': '— A diving dig! The second cover keeps the rally alive',
+  '— 상대 강타를 정면으로 받아내며 역습의 발판을 만듭니다': '— Takes their hit head-on and sets up the counter',
+  '— 코트를 가로지르는 수비 → 세터가 정확히 연결합니다': '— A cross-court save → the setter connects',
+  '— 연타 페인트를 미리 읽고 2단 커버로 받아냅니다': '— Reads the tip early and covers it',
+  '— 후위 라인을 지키고 어택 커버까지 소화합니다': '— Holds the back line and covers the attack',
+  '— 상대 강타가': '— Their hit',
+  '왼손잡이 특유의 날카로운 크로스! 블로커가 손을 대지 못합니다': 'A sharp cross only a left-hander can hit! The block never touches it',
+  '왼손 각도에서 떨어지는 페인트! 수비가 미처 반응하지 못합니다': 'A tip from the left-hander’s angle! The defense is late',
+  '블로커가 예상하지 못한 왼손 강타가 코트에 꽂힙니다': 'A left-handed hit the blocker never saw lands in the court',
+  '왼손에서 나오는 까다로운 궤적! 리시버가 흔들립니다': 'A nasty left-handed trajectory! The passer is shaken',
+  '의 공격이 통했습니다': '’s attack lands',
+  '의 강타가 코트에 떨어집니다': '’s hit drops in',
+  '시즌이 끝났습니다. 기록을 돌아봅니다.': 'season is over. Here is how it went.',
+  '나이': 'Age',
+  '에이징 커브': 'Aging curve',
+  '성장 기준': 'Growth basis',
+  '연봉 수령': 'Salary earned',
+  '다음 시즌 연봉': 'Next season’s salary',
+  '계약': 'Contract',
+  '만료 · FA 자격 획득': 'Expired · free agency earned',
+  '기본 성장 흐름': 'Standard growth',
+  '진출 실패': 'Missed the postseason',
+  '탈락': 'Eliminated',
+  '진행 중': 'In progress',
+  '우승': 'Champions',
+  '시즌 종료': 'Season review',
+  '최고의 시즌': 'Best season',
+  '급격한 노쇠화': 'Sharp decline',
+  '신체 능력은 빠르게, 리시브·멘탈은 완만하게 떨어집니다.': 'Physical traits drop fast, reception and mental slowly.',
+  '고교 졸업 · 진로 선택': 'High school graduation · choose your path',
+  '대학 진학?': 'College?',
+  '프로 도전?': 'Go pro?',
+  '고3 시즌이 끝났습니다. 대학 무대에서 더 키우거나,': 'Your final high school season is over. Grow more in college,',
+  '지금 바로 프로 무대에 도전할 수 있습니다.': 'or challenge the pros right now.',
+  '지금 바로': 'right now',
+  '무대에 도전할 수 있습니다.': 'you can challenge the pro stage.',
+  '고교 통산': 'High school totals',
+  '유스 통산': 'Youth totals',
+  '대학에서 3년 더 뛰며 스탯과 수상 실적을 쌓으면 드래프트 순위가 크게 올라갑니다.': 'Three more years in college with strong stats and awards will lift your draft stock a lot.',
+  '대학 진학 · U-리그': 'Go to college · U-League',
+  '대학 진학 · 대학 배구 U-리그': 'Go to college · College U-League',
+  '일본 대학': 'Japanese college',
+  'SV.리그 드래프트 도전': 'Enter the SV.League draft',
+  '프로 얼리 드래프트 도전': 'Enter the pro early draft',
+  '지금 실력이면': 'With your current ability',
+  '에서도 통합니다.': 'you can hold your own there.',
+  '그래도 대학 3년을 보내면 드래프트 순위와 첫 연봉이 더 올라갑니다.': 'Still, three years of college would raise your draft spot and first salary.',
+  'SV.리그 드래프트': 'SV.League draft',
+  '얼리 드래프트': 'early draft',
+  '유스 졸업': 'Youth graduation',
+  '첫 프로': 'First pro',
+  '무대를 마쳤습니다. 이제 프로 무대에서': 'stage is behind you. Now it is time to prove',
+  '실력을 증명할 차례입니다.': 'yourself as a pro.',
+  '연봉은 현지 통화 기준입니다. 계약하면 2시즌을 뛰고 이후 이적·재계약을 협상합니다.': 'Salaries are in the local currency. You sign for two seasons, then negotiate a move or an extension.',
+  '연봉 ': 'Salary ',
+  '대학 진학 ·': 'College ·',
+  '대학 배구팀': 'College team',
+  '에서 뛸 대학을 고르세요. 팀 레이팅이 높을수록': 'Pick the college you will play for. A higher team rating',
+  '강한 상대와 붙지만, 그만큼 평가도 올라갑니다.': 'means tougher opponents, but your rating rises too.',
+  '대학 3년 과정입니다. 두 시즌을 마치면': 'A three-year college path. After two seasons',
+  '프로 조기 지명에 도전할 수 있습니다.': 'you can enter the pro early draft.',
+  '대학 배구부': 'College team',
+  'U-리그 최강': 'U-League champions',
+  '전통의 명문': 'Traditional powerhouse',
+  '조직력 강점': 'Great teamwork',
+  '높이의 팀': 'The tall team',
+  '배구 명가': 'Volleyball dynasty',
+  '수비 중심': 'Defense first',
+  '기복 없는 팀': 'Consistent team',
+  '반란의 후보': 'Dark horse',
+  '여대부 최강': 'Best in women’s college',
+  '간토 리그 최강': 'Kanto League champions',
+  '간사이 강호': 'Kansai powerhouse',
+  '대학 3년차 진입': 'Entering college year 3',
+  '조기 지명': 'Early draft',
+  '도전?': 'Try it?',
+  '대학 배구 U-리그 두 시즌을 마쳤습니다. 지금 드래프트에 나가면': 'Two college seasons are done. Enter the draft now and',
+  '프로 커리어가 한 시즌 빨라집니다.': 'your pro career starts a season earlier.',
+  '한 시즌 더 뛰면': 'Stay one more season',
+  '드래프트 평가와 첫 연봉이 올라갑니다. 대학 3년차를 마치면 자동으로 드래프트에 나갑니다.': 'and your draft stock and first salary rise. After year 3 you enter the draft automatically.',
+  '프로 드래프트 도전': 'Enter the pro draft',
+  '대학에 남기': 'Stay in college',
+  '신인 드래프트': 'Draft',
+  'V-리그 신인 드래프트': 'V-League rookie draft',
+  'SV.리그 신인 드래프트': 'SV.League rookie draft',
+  '고교 3년의 기록이 지명 순위를 결정합니다.': 'Three years of high school decide where you are picked.',
+  '고교 성적': 'High school record',
+  '대학까지 성적': 'College record',
+  '출신': 'From',
+  '지명 결과': 'Draft result',
+  '미지명': 'Undrafted',
+  '아쉽게 지명받지 못했습니다.': 'You were not picked.',
+  '대학 무대에서 다시 도전하거나,': 'Try again in college, ',
+  '에서 기회를 노릴 수 있습니다.': ' or chase your chance there.',
+  '에서 다시 기회를 노립니다.': 'is where you chase your next chance.',
+  '지명': 'pick',
+  '· 수련선수 계약': '· training-player contract',
+  '즉시 전력감. 프로 무대에서도 통할 재목으로 평가됩니다.': 'Ready now. Scouts think you can play at the pro level.',
+  '가능성이 큰 선수. 구단 육성 시스템에 따라 빠르게 성장할 수 있습니다.': 'High upside. A good development system could bring you along fast.',
+  '기본기는 갖췄지만 결정력이 과제입니다. 시간이 필요합니다.': 'Fundamentals are there, but finishing is the question. You need time.',
+  '평가가 갈리는 선수입니다. 보여줄 시간이 부족했습니다.': 'Opinions are split. You did not have enough time to show more.',
+  '명 더 지명': ' more picks',
+  '계약서에 서명': 'Sign the contract',
+  '수련선수로 입단': 'Join as a training player',
+  '대학 진학 (U-리그)': 'Go to college (U-League)',
+  '실업팀 입단': 'Join a semi-pro team',
+  '에서 기회를 노릴 수 있습니다': 'you can chase a chance',
+  '해외 리그': 'Overseas league',
+  '당신의 활약을 지켜본 구단이 접근했습니다.': 'A club that watched you has come knocking.',
+  '원화 환산': 'In KRW',
+  '리그 수준': 'League level',
+  '팀 레이팅': 'Team rating',
+  '국제대회': 'Continental cup',
+  '새 소속': 'New club',
+  '현재 소속': 'Current club',
+  '현재 연봉': 'Current salary',
+  '제안 연봉': 'Offered salary',
+  '이적 수락': 'Accept the move',
+  '잔류': 'Stay',
+  '홈 리그 복귀': 'Back to your home league',
+  '익숙한 무대에서 바로 전력으로 뛸 수 있습니다.': 'You can play at full strength on familiar ground.',
+  '이 필요합니다. 낯선 언어와 생활 속에서 멘탈 관리가 중요해집니다.': 'is needed. Managing your mentality in a new language and culture matters.',
+  '콜업 수락': 'Accept the call-up',
+  '콜업': 'Call-up',
+  '실업 무대에서의 활약을 지켜본 구단이 부름을 보냈습니다.': 'A club that watched your semi-pro form has called you up.',
+  '정식 계약으로': 'A full contract in the',
+  '무대를 밟을 기회입니다. 잡으면 커리어가 달라집니다.': 'is your chance. Grab it and your career changes.',
+  '자유계약': 'Free',
+  '계약이 만료되었습니다. 이적할 구단을 고르거나': 'Your contract has expired. Pick a new club',
+  '친정팀과 다시 계약할 수 있습니다.': 'or re-sign with your own.',
+  '직전 시즌': 'Last season',
+  '계약 기간': 'Contract length',
+  '잔류 계약': 'Re-sign',
+  '이적 계약': 'Sign',
+  '원하는 구단을 고르면 즉시 계약이 성립합니다.': 'Pick a club and the deal is done immediately.',
+  '어느 구단도 오퍼를 보내지 않았습니다.': 'No club made an offer.',
+  '실업팀에서 다시 기회를 노리거나': 'You can chase another chance in the semi-pro league',
+  '현역에서 물러날 수 있습니다.': 'or retire from playing.',
+  '제안을 모두 거절하면': 'Decline every offer and',
+  '현역에서 물러납니다.': 'you retire from playing.',
+  '모두 거절하고 은퇴': 'Decline all and retire',
+  '제안 이유': 'Why you',
+  '미래 자원 확보를 위한 리빌딩 카드로 평가했습니다.': 'They see you as a rebuilding piece for the future.',
+  '상위권 경쟁력을 위해 즉시 전력감을 원합니다.': 'They want you now to compete at the top.',
+  '구단의 간판 선수 영입 계획의 핵심 후보입니다.': 'You are the centerpiece of their star-signing plan.',
+  '주전 공백을 매울 자원으로 지목했습니다.': 'They see you filling a hole in the starting six.',
+  '트레이드': 'Trade',
+  '트레이드 제안': 'Trade offer',
+  '트레이드 수락': 'Accept the trade',
+  '거절': 'Decline',
+  '다른 구단이 당신을 지목했습니다.': 'Another club has named you.',
+  '수락하면 즉시 새 구단 소속이 되고,': 'Accept and you move clubs right away;',
+  '거절하면 현 소속을 유지합니다.': 'decline and you stay put.',
+  '트레이드 성사': 'Trade completed',
+  '트레이드 불발': 'No trade',
+  '구단 간 협상이 마무리되었습니다.': 'The clubs finished their talks.',
+  '상대 구단이 반대 급부를 원했습니다.': 'The other club wanted something back.',
+  '협상 결렬': 'Talks broke down',
+  '이적할 상대 구단이 없습니다.': 'There is no club to move to.',
+  '새 연봉': 'New salary',
+  '소속': 'Club',
+  '으로 트레이드되었습니다': 'trade complete',
+  '과 계약했습니다': 'signed',
+  '년 계약했습니다': '-year deal agreed',
+  '병역': 'Military',
+  '지원': 'Apply',
+  '상무 지원': 'Apply to Sangmu',
+  '상무 합격': 'Sangmu accepted',
+  '상무 불합격': 'Sangmu rejected',
+  '상무': 'Sangmu',
+  '상무 합격률': 'Sangmu acceptance',
+  '미필': 'Not served',
+  '군필': 'Served',
+  '병역특례': 'Exempt',
+  '상무 복무': 'Sangmu service',
+  '현역 복무': 'Active duty',
+  '국군체육부대는 실업 리그에서 뛰며 병역을 마치는 무대입니다.': 'The Armed Forces Sports Corps completes your service while you play in the semi-pro league.',
+  '강제 현역 입대': 'forced active duty',
+  '입니다.': '.',
+  '아시안게임 금메달·올림픽 메달을 따면': 'An Asian Games gold or an Olympic medal gives you',
+  '로 바로 면제됩니다.': 'an exemption right away.',
+  '병역 · 강제 입대': 'Military · forced enlistment',
+  '현역': 'Active',
+  '입대': 'Enlistment',
+  '더는 연기할 수 없어 현역으로 입대합니다.': 'You can delay no longer and enlist for active duty.',
+  '국군체육부대 선발에서 떨어졌습니다.': 'You were cut from the Armed Forces Sports Corps tryout.',
+  '현역으로 입대하거나, 한 시즌 더 뛰고 다시 노려볼 수 있습니다.': 'Enlist for active duty, or play one more season and try again.',
+  '계속 선수생활 (입대 연기)': 'Keep playing (delay enlistment)',
+  '현역 입대': 'Enlist for active duty',
+  '병역 · 전역': 'Military · Discharge',
+  '전역 ·': 'Discharged ·',
+  '복귀': 'Return',
+  '군필로 친정팀에 복귀합니다.': 'You return to your club having completed your service.',
+  '전역 · 복귀': 'Discharged · back to your club',
+  '감각 저하': 'Lost sharpness',
+  '전역했습니다': 'Discharged',
+  '입대를 미뤘습니다 · 계속 뜁니다': 'Enlistment delayed · still playing',
+  '시즌 · 국가대표 발탁': 'season · national team call-up',
+  '유니폼을 입을 기회가 찾아왔습니다.': 'jersey is within reach.',
+  '올해 국제대회 일정은 아래와 같습니다.': 'This year’s international calendar is below.',
+  '대표팀 전력': 'Team strength',
+  '국제대회 메달': 'International medals',
+  '올해 국제대회': 'This year’s competitions',
+  '매년': 'Every year',
+  '4년 주기': 'Every 4 years',
+  '2년 주기': 'Every 2 years',
+  '합류하면 대회마다': 'Join and each competition runs',
+  '아시안게임 금메달 · 올림픽 메달이면': 'Asian Games gold or an Olympic medal brings',
+  '가 주어집니다.': 'a military exemption.',
+  '을 치릅니다. 국제대회 메달은 커리어 기록에 남습니다.': '. International medals go on your career record.',
+  '대표팀 합류': 'Join the national team',
+  '이번엔 사양': 'Pass this time',
+  '국가대표 · 진행 중': 'National team · in progress',
+  '진행 중인 국가대표 일정이 있습니다. 이어서 경기를 치릅니다.': 'You have a national-team schedule in progress. Continue the matches.',
+  '이어서 경기': 'Play on',
+  '다음 국제대회': 'Next competition',
+  '경기 결과': 'Match results',
+  '대회 결과': 'Result',
+  '조별리그': 'Group stage',
+  '예선': 'Qualifying',
+  '준결승': 'Semifinal',
+  '결승': 'Final',
+  '파이널 4강': 'Finals · semifinal',
+  '파이널 결승': 'Finals · final',
+  '3·4위전': 'Bronze match',
+  '동메달 결정전': 'Bronze medal match',
+  '결승 진출': 'Reached the final',
+  '패배 · 동메달 결정전': 'Lost · bronze match',
+  '금메달': 'Gold',
+  '은메달': 'Silver',
+  '동메달': 'Bronze',
+  '4위': '4th place',
+  '조별리그 탈락': 'Group-stage exit',
+  '예선 탈락': 'Failed to qualify',
+  '본선 진출': 'Qualified',
+  '🥇 금메달': '🥇 Gold',
+  '🥈 은메달': '🥈 Silver',
+  '🥉 동메달': '🥉 Bronze',
+  '일정을 마쳤습니다.': 'schedule is complete.',
+  '최종': 'final result',
+  '· 최종': '· final',
+  '승리 · 결승 진출': 'Win · through to the final',
+  '우승을 확정했습니다!': 'You are the champion!',
+  '대회': 'Competition',
+  '대회 종료': 'Competition over',
+  '포스트시즌 우승!': 'Postseason champions!',
+  '포스트시즌 종료': 'Postseason over',
+  '포스트시즌 진행 완료': 'Postseason complete',
+  '남은 포스트시즌을 자동으로 치렀습니다.': 'The rest of the postseason was simulated.',
+  '시즌 우승을 확정했습니다.': 'You sealed the title.',
+  '다음 시즌을 준비합니다.': 'Time to prepare for next season.',
+  '포스트시즌을 스킵할까요?': 'Skip the postseason?',
+  '스킵 진행': 'Skip ahead',
+  '직접 플레이': 'Play it myself',
+  '경기 결과·개인 기록·성장·우승 여부가 모두 반영되고 시즌 결산으로 이어집니다.': 'Results, personal stats, growth and the title are all applied, then the season review follows.',
+  '부상 결장 중': 'You are injured',
+  '결장 경기는 팀이 대신 칩니다.': 'the team plays those matches without you.',
+  '은퇴': 'Retirement',
+  '은퇴 권유': 'Retirement talk',
+  '권유': 'talk',
+  '구단이 현역 은퇴를 권유했습니다.': 'The club has asked you to retire.',
+  '전성기 기량에서 크게 벗어났습니다.': 'You are far from your peak.',
+  '종합 능력이 리그 경쟁력 아래로 내려왔습니다.': 'Your overall is below league standard.',
+  '고령으로 인한 기량 저하가 뚜렷합니다.': 'Age has clearly caught up with you.',
+  '지난 시즌 활약이 기대에 미치지 못했습니다.': 'Last season fell short of expectations.',
+  '구단이 세대교체를 준비하고 있습니다.': 'The club is rebuilding.',
+  '전성기 대비': 'Vs. peak',
+  '지난 시즌 평가': 'Last season grade',
+  '현역 연장': 'Play on',
+  '을 택하면 다른 구단의 영입 제안을 찾습니다.': 'and the club looks for offers from elsewhere.',
+  'V-리그 타 구단·실업팀, 해외 리그 구단이 부르면 계속 뛰고,': 'If a V-League club, a semi-pro team or an overseas side calls, you keep playing;',
+  '아무 팀도 제안하지 않으면 현역에서 물러납니다.': 'if nobody calls, you retire.',
+  '은퇴 수락': 'Accept retirement',
+  '현역 연장 · 타팀 제안 찾기': 'Play on · look for offers',
+  '타 구단': 'Another club',
+  '영입 제안': 'Offer',
+  '현역 연장을 선택했습니다. 제안을 보낸 구단입니다.': 'You chose to play on. These clubs made offers.',
+  '한 곳을 고르면 다음 시즌도 코트에 섭니다.': 'Pick one and you are back on court next season.',
+  '구단의 은퇴 권유를 받아들여 현역에서 물러납니다.': 'You accepted the club’s advice and retired.',
+  '영입을 원하는 구단이 없어 현역에서 물러납니다.': 'No club wanted you, so you retired.',
+  '새 구단의 제안을 모두 거절하고 현역에서 물러납니다.': 'You declined every offer and retired.',
+  'FA 시장에서 새 계약을 얻지 못하고 현역에서 물러났습니다.': 'You could not land a new deal in free agency and retired.',
+  '무대에서 스스로 현역 은퇴를 선택했습니다.': 'stage, you chose to retire.',
+  '정말 현역에서 은퇴할까요?': 'Retire from playing?',
+  '지금까지 기록으로 총결산이 진행됩니다.': 'Your career so far will be summarized.',
+  '은퇴 확정': 'Retire',
+  '계속 뛰기': 'Keep playing',
+  '새 커리어를 시작할까요?': 'Start a new career?',
+  '지금까지의 커리어 기록이 모두 사라집니다. 되돌릴 수 없어요.': 'All of your career so far will be gone. This cannot be undone.',
+  '계정 · 클라우드 저장': 'Account · cloud saves',
+  '닫기': 'Close',
+  '로그인하면': 'Sign in to',
+  '선수를 클라우드에 저장': 'save your player to the cloud ',
+  '하고 다른 기기에서도 이어서 플레이할 수 있어요.': 'and continue on another device.',
+  '로그인하지 않아도 게임은 그대로 즐길 수 있습니다.': 'You can play everything without signing in.',
+  '이메일': 'Email',
+  '비밀번호': 'Password',
+  '6자 이상': '6+ characters',
+  '로그인': 'Sign in',
+  '회원가입': 'Sign up',
+  '회원가입하면 입력한 주소로 확인 메일이 갑니다. 메일함의 인증 링크를 누른 뒤 [로그인]해 주세요.': 'Signing up sends a confirmation mail. Open the link in it, then sign in.',
+  '공부 앱과 같은 계정으로도 로그인할 수 있어요.': 'You can use the same account as the study app.',
+  '로그아웃': 'Sign out',
+  '이 기기의 선수': 'On this device',
+  '내 선수': 'My players',
+  '탭하면 불러옵니다': 'Tap to load',
+  '이 기기': 'This device',
+  '☁️ 최신 상태로 다시 저장': '☁️ Save latest state',
+  '☁️ 이 선수 클라우드에 저장': '☁️ Save this player to the cloud',
+  '삭제': 'Delete',
+  '저장한 선수는 이 메일 계정에 보관됩니다. 로그인하지 않은 기기에서는 보이지 않아요.': 'Saved players live in this email account and are hidden on devices where you are not signed in.',
+  '지금은 이 기기에 선수가 없어요.': 'No player on this device right now.',
+  '새 커리어를 시작하면 이 계정에 저장할 수 있습니다.': 'Start a new career to save it to this account.',
+  '불러오는 중…': 'Loading…',
+  '아직 클라우드에 저장한 선수가 없어요.': 'No players saved to the cloud yet.',
+  '이름 없음': 'No name',
+  '로그아웃했습니다. 저장한 선수는 계정에 그대로 있어요.': 'Signed out. Your saved players stay in the account.',
+  '클라우드에 저장했어요': 'Saved to the cloud',
+  '저장할 선수가 없어요': 'There is no player to save',
+  '저장하지 못했어요': 'Could not save',
+  '삭제하지 못했어요': 'Could not delete',
+  '클라우드에서 삭제할까요?': 'Delete from the cloud?',
+  '저장본이 계정에서 사라집니다. 이 기기에 있는 커리어는 그대로예요.': ' save will disappear from your account. The career on this device stays.',
+  '선수를 불러올까요?': 'Load this player?',
+  '지금 이 기기에 있던 커리어는 이 선수로 바뀝니다. 클라우드 저장본은 그대로 남아 있어요.': 'The career on this device will be replaced by this player. The cloud save stays.',
+  '불러오기': 'Load',
+  '선수': 'player',
+  '경기 중에는 불러올 수 없어요 · 경기가 끝난 뒤 다시 시도해 주세요': 'You cannot load during a match · try again after it ends',
+  '이 저장본을 읽지 못했어요': 'Could not read this save',
+  '저장 공간이 부족해 불러오지 못했어요': 'Not enough storage to load this save',
+  '이미 삭제된 저장본이에요': 'That save is already deleted',
+  '클라우드에서 삭제했어요': 'Deleted from the cloud',
+  '선수를 불러왔어요': 'loaded',
+  '계좌번호가 복사되었어요': 'Account number copied',
+  '계좌번호를 길게 눌러 복사하세요': 'Press and hold the account number to copy it',
+  '포스트시즌을 스킵했습니다': 'Postseason skipped',
+  '시즌 성적 반영 성장': 'Growth from this season',
+  '경기 진행 중…': 'Simulating matches…',
+  '부상 결장 중입니다 · 다음 경기부터 출전할 수 있어요': 'You are injured · back from the next match',
+  '개막': 'begins',
+  '시즌 우승!': 'Champions!',
+  '시즌 종료 · 결산으로 이동': 'Season over · to the review',
+  '다음 상대 ·': 'Next up ·',
+  '다음 ·': 'Next ·',
+  '체력 관리도 실력입니다.': 'Managing your body is a skill too.',
+  '한계에 가깝습니다': 'Close to your ceiling',
+  '훈련 결과': 'Training result',
+  '한계를 뚫었습니다! 폭발적인 성장입니다.': 'You broke through! Explosive growth.',
+  '오늘은 손끝이 살아 있었습니다. 성장이 크게 튀었습니다!': 'Your hands were on today. A big jump in growth!',
+  '구슬땀을 흘렸습니다. 다음 경기에 반영됩니다.': 'You put in the work. It shows in your next match.',
+  '완료': 'complete',
+  '휴식 & 재활': 'Rest & Rehab',
+  '몸을 회복했습니다.': 'You have recovered.',
+  '이번 경기': 'This match',
+  '결장 (출전 불가)': 'Out (cannot play)',
+  '팀 경기 결과': 'Team result',
+  '회복': 'Recovery',
+  '회복 완료': 'Fully recovered',
+  '결장을 모두 소화한 뒤': 'After serving the matches out',
+  '다음 경기부터 출전': 'Back from the next match',
+  '이번 경기는 결장입니다. 팀이 대신 치렀고, 다음 경기부터 출전할 수 있습니다.': 'You miss this match. The team played it and you are back next time.',
+  '시리즈': 'Series',
+  '(단판)': ' (single match)',
+  '단판': 'single match',
+  '결정적인 한 점!': 'A crucial point!',
+  '승리': 'Win',
+  '패배': 'Loss',
+  '부상': 'Injury',
+  '승리 수당': 'Win bonus',
+  '경기 성장': 'Match growth',
+  '멘탈': 'Mental',
+  '세트 기록': 'Setting stats',
+  '수비 기록': 'Defense stats',
+  '세트 스코어': 'Set scores',
+  '화제성': 'Buzz',
+  '영상이 터졌습니다!': 'The clip blew up!',
+  '구단이 난색을 보였습니다': 'The club pushed back',
+  '현지 적응도': 'Adaptation',
+  '어 인터뷰 가능': ' · interviews possible',
+  '협상': 'Talks',
+  '팀 성적 없음': 'No team result',
+  '최정상급 활약': 'Elite season',
+  '준수한 활약': 'Solid season',
+  '무난한 활약': 'Decent season',
+  '아쉬운 활약': 'Below par',
+  '부진한 시즌': 'Poor season',
+  '최정상급': 'Elite',
+  '준수': 'Solid',
+  '무난': 'Decent',
+  '아쉬움': 'Below par',
+  '부진': 'Poor',
+  '한계 돌파': 'Breakthrough',
+  '대성공': 'Great',
+  '바로 면제됩니다': 'an immediate exemption',
+  '리그 우승': 'League title',
+  '국제 클럽대회 우승': 'Continental club title',
+  '실업 챔피언': 'Semi-pro champion',
+  'V-리그 챔피언': 'V-League champion',
+  '대학 MVP': 'College MVP',
+  '대학 베스트7': 'College Best 7',
+  '베스트7': 'Best 7',
+  '신인상': 'Rookie of the Year',
+  'MVP': 'MVP',
+  '팀': 'Team',
+  '승': 'W',
+  '패': 'L',
+  '오른손': 'Right hand',
+  '왼손': 'Left hand',
+  '종합 능력': 'Overall',
+  '오퍼': 'Offers',
+  '제안': 'Offer',
+  '아쉽게 포스트시즌 진출에 실패했습니다.': 'You narrowly missed the postseason.',
+  '시즌 최장 연승 기록': 'Longest win streak of the season',
+  '상대를 압도한 경기': 'Matches you dominated',
+  '마지막 한 점까지 간 접전': 'Decided by a single point',
+  '— 안정적인 타점과 멘탈 +1. 모든 포지션에서 무난하게 강합니다.': '— Steady contact point and Mental +1. Solid in every position.',
+  '— 오른쪽(아포짓) 공격과 서브에서 변칙 각도 보너스. 경기 승부처에서': '— Bonus angles on right-side attacks and serves. In clutch moments',
+  '포스트시즌 탈락 · 다음 시즌 준비': 'Missed the postseason · prepare for next season',
+  '을 치릅니다. 아시안게임 금메달 · 올림픽 메달이면': '. An Asian Games gold or an Olympic medal brings you',
+  '을 택하면 다른 구단의 영입 제안을 찾습니다. V-리그 타 구단·실업팀, 해외 리그 구단이 부르면 계속 뛰고,': ' means the club looks for offers. If a V-League club, a semi-pro team or an overseas side calls, you keep playing, and',
+  '을 택하면 다른 구단의 영입 제안을 찾습니다. V-리그(외국인 선수)·SV.리그·유럽 리그 구단이 부르면 계속 뛰고,': ' means the club looks for offers. If a V-League (import), SV.League or European club calls, you keep playing, and',
+  '후원 계좌': 'Support',
+  '시즌 우승': 'Season champions',
+  '— 한국 고교 → KOVO 드래프트·대학·실업 → V-리그 → 해외 진출. 남자부는 병역·병역특례가 적용됩니다.': '— Korean high school → KOVO draft, college or semi-pro → V-League → overseas. Men also serve military duty or get an exemption.',
+  '— 일본 고교 → 일본 대학 또는': '— Japanese high school → Japanese college or the',
+  '— 미국 대학 배구 (NCAA) 무대 → SV.리그·유럽 빅리그·V-리그(외국인 선수) 오퍼. 한국 병역 대상이 아닙니다.': '— NCAA volleyball → offers from the SV.League, top European leagues and the V-League (import player). No Korean military service.',
+  '— 이탈리아 유스 리그 → 자국 프로 리그 → SV.리그·유럽·V-리그(외국인 선수) 이적. 한국 병역 대상이 아닙니다.': '— Italy youth league → home pro league → moves to the SV.League, Europe or the V-League (import player). No Korean military service.',
+  '— 폴란드 유스 리그 → 자국 프로 리그 → SV.리그·유럽·V-리그(외국인 선수) 이적. 한국 병역 대상이 아닙니다.': '— Poland youth league → home pro league → moves to the SV.League, Europe or the V-League (import player). No Korean military service.',
+  '— 튀르키예 유스 리그 → 자국 프로 리그 → SV.리그·유럽·V-리그(외국인 선수) 이적. 한국 병역 대상이 아닙니다.': '— Turkiye youth league → home pro league → moves to the SV.League, Europe or the V-League (import player). No Korean military service.',
+  '— 브라질 유스 리그 → 자국 프로 리그 → SV.리그·유럽·V-리그(외국인 선수) 이적. 한국 병역 대상이 아닙니다.': '— Brazil youth league → home pro league → moves to the SV.League, Europe or the V-League (import player). No Korean military service.',
+  '— 대한민국': '— South Korea',
+  '— 일본': '— Japan',
+  '— 이탈리아': '— Italy',
+  '— 폴란드': '— Poland',
+  '— 튀르키예': '— Turkiye',
+  '— 미국': '— United States',
+  '— 브라질': '— Brazil',
+  '정규리그': 'Regular season',
+  '준플레이오프': 'First-round playoff',
+  '플레이오프': 'Playoff',
+  '챔피언결정전': 'Championship series',
+  '1위 결정전': 'First-place decider',
+  '리그 준결승': 'League semifinal',
+  '리그 결승': 'League final',
+  '진출 · 상대': ' · vs ',
+  '하계 올림픽': 'Olympic Games',
+  '준플레이오프 진행': 'Play the first-round playoff',
+  '플레이오프 진행': 'Play the playoff',
+  '챔피언결정전 진행': 'Play the championship series',
+  '1위 결정전 진행': 'Play the first-place decider',
+  '결승 진행': 'Play the final',
+  '로그인이 만료됐어요. 다시 로그인해 주세요.': 'Your session expired. Please sign in again.',
+};
+const I18N_EN_NUM = {
+  '누적 #': 'Total #',
+  '계정 · 내 선수 #': 'Account · my players #',
+  '계정 · 클라우드에 저장한 선수 #명': 'Account · # players saved to the cloud',
+  '#경기 · 상위 #팀 포스트시즌 진출': '# matches · top # reach the postseason',
+  '#경기 · 상위 #팀 포스트시즌 진출 · 부상 결장 #경기': '# matches · top # reach the postseason · # missed to injury',
+  '정규리그 #위 · 개인 기록': 'Regular season: #th · stats',
+  '#위 · #승 #패': 'th · #W #L',
+  '#경기 #승 #패': '# matches · #W #L',
+  '#경기 · #승점': '# games · # pts',
+  '커리어 #경기 #승 #패 · #점': 'Career # matches · #W #L · # pts',
+  '커리어 #경기 #승 #패 · 리시브 정확 #개 · 디그 #개': 'Career # matches · #W #L · perfect receptions # · digs #',
+  '만 #세': 'Age #',
+  '· #년차': '· Year #',
+  '· #년 남음': '· # years left',
+  '연봉 · #년 남음': 'Salary · # years left',
+  '연봉 · 약 # · #년 남음': 'Salary · about # · # years left',
+  '연봉 · 약 # · FA 임박': 'Salary · about # · free agency soon',
+  '#위': '#',
+  '최종 순위 #위': '#th place',
+  '#곳': '# club(s)',
+  '#개 대회': '# competitions',
+  '#개 팀 · #경기': '# teams · # matches',
+  '#라운드 남음': '# rounds left',
+  '🏆 리그 우승 #회': '🏆 League titles ×#',
+  '🌍 국제대회 #회': '🌍 International titles ×#',
+  '🏆 전국체전 #회': '🏆 National Sports Festival ×#',
+  '🏆 고교 선수권 #회': '🏆 High School Championship ×#',
+  '국가대표 #경기': 'National team · # caps',
+  '#경기 #승': '# matches · #W',
+  '#경기 · #점': '# matches · # pts',
+  '#시즌 · #년차': '# seasons · year #',
+  '#점': '# pts',
+  '#회': '×#',
+  '#승': '#W',
+  '#패': '#L',
+  '#배': '×#',
+  '→ 성장 #배': '→ growth ×#',
+  '지난 시즌 # · 팀 #위 · 우승': 'Last season: # · #th place · champions',
+  '지난 시즌 # · 팀 #위': 'Last season: # · #th place',
+  '✨ 대성공 #% · 🔥 한계 돌파 #%': '✨ Great #% · 🔥 Breakthrough #%',
+  '현재 성장 효율 #%': 'Current growth efficiency #%',
+  '빠른 성장 · ✨대성공/🔥돌파 · #회 남음': 'Fast growth · ✨Great/🔥Breakthrough · # left',
+  '팬 인기 · 연봉 · #회 남음': 'Popularity · salary · # left',
+  '현지 적응 · 인기 · #회 남음': 'Adaptation · popularity · # left',
+  '피로 −# · #회 남음': 'Fatigue −# · # left',
+  '치료는 되지만 결장 #경기는 그대로': 'Treatment only — you still miss # match(es)',
+  '리그전 자동 진행 · #': 'Simulate the league · #',
+  '#경기 자동 시뮬 · 순위표 + 개인 기록': '# matches simulated · standings + personal stats',
+  '#경기 정규리그를 모두 치렀습니다.': 'All # regular-season matches are done.',
+  '#위 / #팀 · #승 #패 · #승점': '#th / # teams · #W #L · # pts',
+  '상위 #팀 포스트시즌 진출': 'Top # teams reach the postseason',
+  '#세트 진행 중 · # : #': 'Set # in progress · # : #',
+  '경기 종료 · 세트 # : #': 'Match over · sets # : #',
+  '#점제 · #세트 경기': '#-point sets · best of 5',
+  '#점제': '#-point',
+  '#세트 진행 중': 'Set # in progress',
+  '#세트 시작 · #점제': 'Set # begins · #-point sets',
+  '세트 종료 · # : #  우리 팀이 가져갑니다': 'Set over · # : #  we take it',
+  '세트 종료 · # : #  상대가 가져갑니다': 'Set over · # : #  they take it',
+  '승부처 · #세트': 'Clutch · Set #',
+  '#연승 질주': '#-match win streak',
+  '#-# 완승 #경기': '#-# sweeps: # matches',
+  '풀세트 승부 #승': 'Five-set wins: #',
+  '최다 득점 #점': 'Season-high # points',
+  '리시브 정확 #개': 'Perfect receptions: #',
+  '한 경기 최다 디그 #개': 'Most digs in a match: #',
+  '세트 #-#': 'sets #-#',
+  '#득점': '# pts',
+  '#회 / #회': '# / #',
+  '발탁 · #경기 · 금 # 은 # 동 #': 'Capped · # games · Gold # Silver # Bronze #',
+  '발탁 · #경기': 'Capped · # games',
+  '금 # 은 # 동 #': 'Gold # Silver # Bronze #',
+  '금 # · 은 # · 동 #': 'Gold # · Silver # · Bronze #',
+  '상대 #의 강타가 코트에 떨어집니다': 'Their # hammers it to the floor',
+  '상대 #의 페인트에 #가 손을 대지 못했습니다': 'Their # tips it past #',
+  '상대 서브가 #의 리시브를 흔들어 공격이 무너졌습니다': 'Their serve rattles #’s reception and the attack collapses',
+  '상대 #의 시간차에 우리 블로킹이 늦었습니다': 'We are late on their #’s delayed hit',
+  '상대 #의 강타가 디그 손끝을 스치고 아웃됩니다': 'Their #’s hit glances off the dig and goes out',
+  '상대 #의 강타가 #의 리시브를 뚫고 코트에 떨어집니다': 'Their # blasts through #’s reception and lands',
+  '상대 #가 페인트로 빈자리를 찔러냅니다': 'Their # tips into the gap',
+  '상대 #의 시간차 공격이 통합니다': 'Their #’s delayed attack lands',
+  '의 토스 → # 공격 성공': '’s set → # puts it away',
+  '상대 블로킹이 #의 공격을 막아냅니다': 'Their block stops #’s attack',
+  '시즌 · 만 #세': 'season · age #',
+  '에이징 커브</b> — 만 #세 시즌을 마치며 기량이 하락했습니다.': 'Aging curve</b> — at age # your ability declined.',
+  '종합 # → #': 'Overall # → #',
+  '# 경기 #승 #패': '# matches · #W #L',
+  '#승 #패': '#W #L',
+  '#승점': '# pts',
+  '#팀': '# teams',
+  '#위 / #팀': '#th / # teams',
+  '프로 #년차': 'Pro year #',
+  '대학 #년차': 'College year #',
+  '유스 #년차': 'Youth year #',
+  '실업 #년차': 'Semi-pro year #',
+  '고#': 'HS year #',
+  '#년차': 'Year #',
+  '라운드 #순위': 'Round #, pick #',
+  '#라운드 #순위': 'Round #, pick #',
+  '#시즌 · 대학 기록까지 평가에 반영됩니다.': '# seasons · college numbers count in the evaluation.',
+  '# 라운드': 'Round #',
+  '해외 이적 오퍼 · No. #': 'Overseas offer · No. #',
+  '팀 레이팅 #': 'Team rating #',
+  'FA 시장 · No. #': 'Free agency · No. #',
+  '#년': '# years',
+  '병역 · #': 'Military service · #',
+  '#시즌을 보내면 군필로 친정팀에 복귀합니다.': 'After # seasons you return to your club having completed your service.',
+  '미루다 만 #세가 되면': 'Delay until age # and you face',
+  '만 #세까지 병역을 미뤘습니다.': 'You have delayed your service to age #.',
+  '국군체육부대에서 #시즌을 보냈습니다.': 'You spent # seasons with the Armed Forces Sports Corps.',
+  '약 #시즌을 군에서 보내고 돌아왔습니다.': 'You spent about # seasons in the service.',
+  '조별리그(예선) #경기 → 준결승(#강) → 결승·동메달전': '# group matches → semifinal → final / bronze match',
+  '조별리그(예선) #경기 → 준결승(4강) → 결승·동메달전</b>을 치릅니다.': '# group matches → semifinal → final / bronze match</b>.',
+  '부상 결장 #경기는 팀이 대신 치렀습니다.': '# matches were played without you.',
+  '남은 #라운드를 자동으로 진행합니다.': 'The remaining # rounds will be simulated.',
+  '남은 #라운드 자동 진행 · 시즌 결산까지': 'simulate the remaining # rounds · through the season review',
+  '현역 연장 · 만 #세 · No. #': 'Playing on · age # · No. #',
+  '만 #세 · 선수 등록 상한에 도달해 현역에서 물러납니다.': 'At age # you reached the registration limit and retired.',
+  '이번 포스트시즌 중 #회': '# times this postseason',
+  '마지막 저장 · #': 'Last saved · #',
+  '# 삭제': 'Delete #',
+  '몸은 회복됐지만 결장은 경기로 소화합니다. 부상 결장 #경기는 출전하지 못하고, 그 경기들은 팀이 대신 치릅니다.': 'Your body is better, but you still miss # match(es); the team plays them without you.',
+  '결장 #경기 남음': '# match(es) still out',
+  '이번 경기는 결장입니다. 팀이 대신 치렀고, #경기를 더 결장한 뒤 복귀합니다.': 'You miss this match. The team played it, and you return after # more.',
+  '(#선승제)': ' (best of #)',
+  '#선승제': 'best of #',
+  '# 우승': '# title',
+  '우승 #회': '# titles',
+  '시즌 종료 · 구단 면담 · 만 #세 · No. #': 'Season over · club meeting · age # · No. #',
+  '# 시즌 · 만 #세': '# season · age #',
+  '# 시즌이 끝났습니다. 기록을 돌아봅니다.': '# season is over. Here is how it went.',
+  '# FA 시장 · No. #': 'Free agency # · No. #',
+  '# 시즌 · 국가대표 발탁': '# season · national team call-up',
+  '# 트레이드': 'Trade · #',
+  '위 · #승 #패': 'th · #W #L',
+  '# · 리시브 효율 #%': '# · reception efficiency #%',
+  'No. # · OH · 아웃사이드 히터 · 오른손 ·': 'No. # · OH · Outside Hitter · right hand ·',
+  'No. # · OH · 아웃사이드 히터 · 왼손 ·': 'No. # · OH · Outside Hitter · left hand ·',
+  'No. # · OP · 아포짓 · 오른손 ·': 'No. # · OP · Opposite · right hand ·',
+  'No. # · OP · 아포짓 · 왼손 ·': 'No. # · OP · Opposite · left hand ·',
+  'No. # · MB · 미들블로커 · 오른손 ·': 'No. # · MB · Middle Blocker · right hand ·',
+  'No. # · MB · 미들블로커 · 왼손 ·': 'No. # · MB · Middle Blocker · left hand ·',
+  'No. # · S · 세터 · 오른손 ·': 'No. # · S · Setter · right hand ·',
+  'No. # · S · 세터 · 왼손 ·': 'No. # · S · Setter · left hand ·',
+  'No. # · L · 리베로 · 오른손 ·': 'No. # · L · Libero · right hand ·',
+  'No. # · L · 리베로 · 왼손 ·': 'No. # · L · Libero · left hand ·',
+};
+/* 고유명사(구단·국가·리그·학교·지역·포지션) — 문장 안에 섞여 있어도 바꾼다 */
+const I18N_TOKENS = {
+  '무대를 밟을 기회입니다. 잡으면 커리어가 달라집니다.': 'is your chance. Take it and your career changes.',
+  '에서 뛸 대학을 고르세요. 팀 레이팅이 높을수록': 'to play for. A higher team rating',
+  '대표팀 유니폼을 입을 기회가 찾아왔습니다.': ' jersey is within reach.',
+  '무대를 마쳤습니다. 이제 프로 무대에서': 'is behind you. Now it is time to prove',
+  '미국 대학 배구 (NCAA 여자부)': 'NCAA Volleyball (Women)',
+  '미국 대학 배구 (NCAA)': 'NCAA Volleyball',
+  '시모키타자와세이토쿠고 배구부': 'Setoku HS',
+  '대학 배구 U-리그 여대부': 'College U-League (Women)',
+  '이탈리아 유스 리그 여자부': 'Italy Youth League (Girls)',
+  '튀르키예 유스 리그 여자부': 'Turkiye Youth League (Girls)',
+  'AVC 챔피언스리그 여자부': 'AVC Champions League (Women)',
+  '이치리쓰아마가사키고 배구부': 'Amagasaki HS',
+  '펜스테이트 니타니 라이언스': 'Penn State Nittany Lions',
+  '일본제철 사카이 블레이저스': 'Nippon Steel Sakai Blazers',
+  'SAGA 히사미츠 스프링스': 'SAGA Hisamitsu Springs',
+  'NEC 레드로켓츠 가와사키': 'NEC Red Rockets Kawasaki',
+  'KUROBE 아쿠아페어리스': 'KUROBE Aqua Fairies',
+  '폴란드 유스 리그 여자부': 'Poland Youth League (Girls)',
+  '브라질 유스 리그 여자부': 'Brazil Youth League (Girls)',
+  'GS칼텍스 서울 KIXX': 'GS Caltex Seoul KIXX',
+  '오사카가쿠인대부고 배구부': 'Osaka Gakuin Univ. HS',
+  '히가시큐슈류코쿠고 배구부': 'Higashi Kyushu Ryukoku HS',
+  '도레이 애로우즈 시즈오카': 'Toray Arrows Shizuoka',
+  'PFU 블루캐츠 이시카와': 'PFU BlueCats Ishikawa',
+  '아스테모 리바레 이바라키': 'Astemo Rivale Ibaraki',
+  '일본 고교 배구 여자부': 'Japan High School Volleyball (Girls)',
+  '일본 대학 배구 여자부': 'Japan College Volleyball (Women)',
+  '현대캐피탈 스카이워커스': 'Hyundai Capital Skywalkers',
+  '흥국생명 핑크스파이더스': 'Heungkuk Life Pink Spiders',
+  '히가시후쿠오카고 배구부': 'Higashi Fukuoka HS',
+  '다카가와가쿠엔고 배구부': 'Takagawa Gakuen HS',
+  '후루카와가쿠엔고 배구부': 'Furukawa Gakuen HS',
+  '가스카베쿄에이고 배구부': 'Kasukabe Kyoei HS',
+  '아오야마가쿠인대 배구부': 'Aoyama Gakuin Univ.',
+  '미나스 테니스클럽 유스': 'Minas Tenis Club Youth',
+  '제이텍트 스팅스 아이치': 'JTEKT Stings Aichi',
+  'VC 나가노 트라이던트': 'VC Nagano Tridents',
+  '사이타마 아게오 메딕스': 'Saitama Ageo Medics',
+  '에네르가 MKS 포즈난': 'Energetyk MKS Poznan',
+  'E.Leclerc 라돔': 'E.Leclerc Radom',
+  '발리볼 네이션스 리그': 'Volleyball Nations League',
+  '아프리카 배구 선수권': 'African Volleyball Championship',
+  'IBK기업은행 알토스': 'IBK Industrial Bank Altos',
+  '한국도로공사 하이패스': 'Korea Expressway Hi-Pass',
+  '순다이가쿠엔고 배구부': 'Sundai Gakuen HS',
+  '하치오지지센고 배구부': 'Hachioji Jissen HS',
+  '네브래스카 코너스톤스': 'Nebraska Cornhuskers',
+  '사다 크루제이루 유스': 'Sada Cruzeiro Youth',
+  '프라이아 클루베 유스': 'Praia Clube Youth',
+  '산토리 선버즈 오사카': 'Suntory Sunbirds Osaka',
+  '도쿄 그레이트 베어스': 'Tokyo Great Bears',
+  '도레이 애로우즈 시가': 'Toray Arrows Shiga',
+  'BKS 비엘스코비아와': 'BKS Bielsko-Biala',
+  '대학 배구 U-리그': 'College U-League',
+  '이탈리아 유스 리그': 'Italy Youth League',
+  '튀르키예 유스 리그': 'Turkiye Youth League',
+  'AVC 챔피언스리그': 'AVC Champions League',
+  'CEV 챔피언스리그': 'CEV Champions League',
+  '아시아 배구 선수권': 'Asian Volleyball Championship',
+  '북중미 배구 선수권': 'NORCECA Volleyball Championship',
+  'FIVB 세계선수권': 'FIVB World Championship',
+  '우리카드 우리WON': 'Woori Card WooriWON',
+  'KB손해보험 스타즈': 'KB Insurance Stars',
+  '현대건설 힐스테이트': 'Hyundai E&C Hillstate',
+  '정관장 레드스파크스': 'Jung Kwan Jang Red Sparks',
+  '국군체육부대(상무)': 'Armed Forces Sports Corps (Sangmu)',
+  '부산시체육회 배구단': 'Busan Sports Council',
+  '영천시체육회 배구단': 'Yeongcheon Sports Council',
+  '포항시체육회 배구단': 'Pohang Sports Council',
+  '인하사대부고 배구부': 'Inha Univ. HS',
+  '전주근영여고 배구부': 'Jeonju Keunyoung Girls HS',
+  '오사카국제고 배구부': 'Osaka Kokusai HS',
+  '오사카체육대 배구부': 'Osaka Sport Sciences Univ.',
+  '리쓰메이칸대 배구부': 'Ritsumeikan Univ.',
+  '세시 상파울루 유스': 'Sesi Sao Paulo Youth',
+  '이스탄불 아나톨리아': 'Istanbul Anatolia',
+  '튀르크 하바 욜라리': 'Turk Hava Yollari',
+  '디벨로프레스 리소프': 'Developres Rzeszow',
+  '일정을 마쳤습니다.': ' schedule is complete.',
+  '생활 · 언어 적응': 'life · language',
+  'SV.리그 여자부': 'SV.League Women',
+  '고교 배구 여자부': 'High School Volleyball (Girls)',
+  '폴란드 유스 리그': 'Poland Youth League',
+  '브라질 유스 리그': 'Brazil Youth League',
+  'U-리그 챔피언전': 'U-League Championship',
+  'U-리그 베스트7': 'U-League Best 7',
+  '일본 대학 선수권': 'Japan College Championship',
+  'NCAA 챔피언십': 'NCAA Championship',
+  '유럽 배구 선수권': 'European Volleyball Championship',
+  '남미 배구 선수권': 'South American Volleyball Championship',
+  'OK저축은행 읏맨': 'OK Savings Bank Rush&Cash',
+  '삼성화재 블루팡스': 'Samsung Fire Bluefangs',
+  '제천산업고 배구부': 'Jecheon Industrial HS',
+  '진주동명고 배구부': 'Jinju Dongmyeong HS',
+  '목포과학대 배구부': 'Mokpo Science College',
+  '긴란카이고 배구부': 'Kinrankai HS',
+  '니혼체육대 배구부': 'Nippon Sport Science Univ.',
+  '간토학원대 배구부': 'Kanto Gakuin Univ.',
+  '도쿄학예대 배구부': 'Tokyo Gakugei Univ.',
+  'UCLA 브루인스': 'UCLA Bruins',
+  '플로리다 게이터스': 'Florida Gators',
+  '켄터키 와일드캐츠': 'Kentucky Wildcats',
+  '보레아스 홋카이도': 'Voreas Hokkaido',
+  '아란마레 야마가타': 'Aranmare Yamagata',
+  '코넬리아노 볼레이': 'Conegliano Volley',
+  '부스토 아르시치오': 'Busto Arsizio',
+  '에자즈바시 비트라': 'Eczacibasi Vitra',
+  '커리어 시뮬레이션': 'career simulation',
+  'V-리그 여자부': 'V-League Women',
+  '세리에 A1 W': 'Serie A1 Women',
+  '일본 고교 배구': 'Japan High School Volleyball',
+  '일본 대학 배구': 'Japan College Volleyball',
+  'U-리그 준결승': 'U-League Semifinal',
+  'U-리그 챔피언': 'U-League Champion',
+  'U-리그 MVP': 'U-League MVP',
+  '대한항공 점보스': 'Korean Air Jumbos',
+  '한국전력 빅스톰': 'KEPCO Vixtorm',
+  'SOOP 수퍼스': 'SOOP Supers',
+  '화성시청 배구단': 'Hwaseong City Hall',
+  '현대제철 배구단': 'Hyundai Steel',
+  '수원시청 배구단': 'Suwon City Hall',
+  '대구시청 배구단': 'Daegu City Hall',
+  '양산시청 배구단': 'Yangsan City Hall',
+  '선명여고 배구부': 'Seonmyeong Girls HS',
+  '세화여고 배구부': 'Sehwa Girls HS',
+  '일신여상 배구부': 'Ilshin Girls Commercial HS',
+  '중앙여고 배구부': 'Jungang Girls HS',
+  '목포여상 배구부': 'Mokpo Girls Commercial HS',
+  '강릉여고 배구부': 'Gangneung Girls HS',
+  '성균관대 배구부': 'Sungkyunkwan Univ.',
+  '광주여대 배구부': 'Gwangju Women\'s Univ.',
+  '진자이고 배구부': 'Jinzai HS',
+  '오사카가쿠인대부': 'Osaka Gakuin Univ. HS',
+  '슈지쓰고 배구부': 'Shujitsu HS',
+  '쓰쿠바대 배구부': 'Univ. of Tsukuba',
+  '준텐도대 배구부': 'Juntendo Univ.',
+  '아오야마가쿠인대': 'Aoyama Gakuin Univ.',
+  '간사이대 배구부': 'Kansai Univ.',
+  'USC 트로전스': 'USC Trojans',
+  '스탠퍼드 카디널': 'Stanford Cardinal',
+  '플루미넨시 유스': 'Fluminense Youth',
+  '핀할리엔스 유스': 'Pinheiros Youth',
+  '오사카 블루테온': 'Osaka Bluteon',
+  '울프독스 나고야': 'Wolfdogs Nagoya',
+  '히로시마 선더스': 'Hiroshima Thunders',
+  '오사카 마블러스': 'Osaka Marvelous',
+  '빅토리나 히메지': 'Victorina Himeji',
+  '덴소 에어리비즈': 'Denso Airybees',
+  '쿠인시즈 카리야': 'Queenseis Kariya',
+  '오카야마 시걸스': 'Okayama Seagulls',
+  '치비타노바 발리': 'Civitanova Volley',
+  '스칸디치 볼레이': 'Scandicci Volley',
+  '이즈미르 스포르': 'Izmir Spor',
+  '트라브존 스포르': 'Trabzon Spor',
+  '안탈리아 스포르': 'Antalya Spor',
+  '바르샤바 레기아': 'Warszawa Legia',
+  '볼리 브로츠와프': 'Volley Wroclaw',
+  '톈진 보하이은행': 'Tianjin Bohai Bank',
+  '대한민국 대표팀': 'South Korea national team',
+  '아웃사이드 히터': 'Outside Hitter',
+  '경기 자동 시뮬': 'matches simulated',
+  '포스트시즌 탈락': 'missed the postseason',
+  '도미니카공화국': 'Dominican Republic',
+  '에펠레르 리기': 'Efeler Ligi',
+  '유스 챔피언십': 'Youth Championship',
+  'IBK기업은행': 'IBK Bank',
+  '수성고 배구부': 'Suseong HS',
+  '남성고 배구부': 'Namseong HS',
+  '송산고 배구부': 'Songsan HS',
+  '영생고 배구부': 'Yeongsaeng HS',
+  '옥천고 배구부': 'Okcheon HS',
+  '한봄고 배구부': 'Hanbom HS',
+  '인하대 배구부': 'Inha Univ.',
+  '경기대 배구부': 'Kyonggi Univ.',
+  '한양대 배구부': 'Hanyang Univ.',
+  '경희대 배구부': 'Kyung Hee Univ.',
+  '중부대 배구부': 'Joongbu Univ.',
+  '홍익대 배구부': 'Hongik Univ.',
+  '조선대 배구부': 'Chosun Univ.',
+  '단국대 배구부': 'Dankook Univ.',
+  '경일대 배구부': 'Kyungil Univ.',
+  '우석대 배구부': 'Woosuk Univ.',
+  '호남대 배구부': 'Honam Univ.',
+  '히가시후쿠오카': 'Higashi Fukuoka HS',
+  '도요고 배구부': 'Toyo HS',
+  '쇼요고 배구부': 'Shoyo HS',
+  '주오대 배구부': 'Chuo Univ.',
+  '덴리대 배구부': 'Tenri Univ.',
+  '텍사스 롱혼스': 'Texas Longhorns',
+  '오자스쿠 유스': 'Osasco Youth',
+  '군마 그린윙스': 'Gunma Green Wings',
+  '트렌티노 발리': 'Trentino Volley',
+  '밀라노 볼레이': 'Milano Volley',
+  '피아첸차 발리': 'Piacenza Volley',
+  '임페로 볼레이': 'Impero Volley',
+  '노바라 볼레이': 'Novara Volley',
+  '피렌체 볼레이': 'Firenze Volley',
+  '앙카라 스포르': 'Ankara Spor',
+  '부르사 스포르': 'Bursa Spor',
+  '아다나 스포르': 'Adana Spor',
+  '그단스크 발리': 'Gdansk Volley',
+  '크라쿠프 발리': 'Krakow Volley',
+  '벨하토프 발리': 'Belchatow Volley',
+  '켕지에진 발리': 'Kedzierzyn Volley',
+  '케미크 폴리체': 'Chemik Police',
+  '스탈 미엘레츠': 'Stal Mielec',
+  '풀라드 시르잔': 'Foolad Sirjan',
+  '미나스제라이스': 'Minas Gerais',
+  '리우데자네이루': 'Rio de Janeiro',
+  '최정상급 활약': 'elite',
+  '팀 성적 없음': 'no team result',
+  '신인 드래프트': 'rookie draft',
+  '정식 계약으로': 'A full contract in the',
+  '조별리그 탈락': 'group-stage exit',
+  'V-리그 콜업': 'V-League call-up',
+  '진출 · 상대': ' · vs ',
+  '푸에르토리코': 'Puerto Rico',
+  '세리에 A1': 'Serie A1',
+  '술탄스 리그': 'Sultanlar Ligi',
+  '타우론 리가': 'Tauron Liga',
+  '고교 선수권': 'High School Championship',
+  '하계 올림픽': 'Olympic Games',
+  'OK저축은행': 'OK Savings Bank',
+  '한국도로공사': 'Expressway',
+  '국군체육부대': 'Armed Forces Sports Corps',
+  '부산시체육회': 'Busan Sports Council',
+  '영천시체육회': 'Yeongcheon',
+  '포항시체육회': 'Pohang',
+  '충무 실업단': 'Chungmu Semi-Pro',
+  '인하사대부고': 'Inha Univ. HS',
+  '전주근영여고': 'Jeonju Keunyoung Girls HS',
+  '순다이가쿠엔': 'Sundai Gakuen HS',
+  '리쓰메이칸대': 'Ritsumeikan Univ.',
+  '바우루 유스': 'Bauru Youth',
+  '페루자 발리': 'Perugia Volley',
+  '모데나 볼리': 'Modena Volley',
+  '밀라노 발리': 'Milano Volley',
+  '베로나 발리': 'Verona Volley',
+  '코냐 스포르': 'Konya Spor',
+  '갈라타사라이': 'Galatasaray',
+  '제렌 스포르': 'Zeren Spor',
+  '하바 욜라리': 'Turk Hava Yollari',
+  '제슈프 발리': 'Rzeszow Volley',
+  '올슈틴 발리': 'Olsztyn Volley',
+  'ŁKS 우치': 'LKS Lodz',
+  '펜실베이니아': 'Pennsylvania',
+  '네브래스카주': 'Nebraska',
+  '준수한 활약': 'solid',
+  '무난한 활약': 'decent',
+  '아쉬운 활약': 'below par',
+  '부진한 시즌': 'poor',
+  '리시브 효율': 'reception efficiency',
+  '마지막 저장': 'Last saved',
+  '준플레이오프': 'First-round playoff',
+  '챔피언결정전': 'Championship series',
+  '1위 결정전': 'First-place decider',
+  '리그 준결승': 'League semifinal',
+  '카자흐스탄': 'Kazakhstan',
+  '슬로베니아': 'Slovenia',
+  '우크라이나': 'Ukraine',
+  '아르헨티나': 'Argentina',
+  '베네수엘라': 'Venezuela',
+  'SV.리그': 'SV.League',
+  '플루스리가': 'PlusLiga',
+  '고교 배구': 'High School Volleyball',
+  '실업 배구': 'Semi-Pro League',
+  '아시안게임': 'Asian Games',
+  '현대캐피탈': 'Hyundai Capital',
+  'GS칼텍스': 'GS Caltex',
+  '제천산업고': 'Jecheon Industrial HS',
+  '진주동명고': 'Jinju Dongmyeong HS',
+  '목포과학대': 'Mokpo Science College',
+  '아마가사키': 'Amagasaki HS',
+  '오사카국제': 'Osaka Kokusai HS',
+  '간토학원대': 'Kanto Gakuin Univ.',
+  '도쿄학예대': 'Tokyo Gakugei Univ.',
+  '오사카체대': 'Osaka Sport Sciences Univ.',
+  '펜스테이트': 'Penn State',
+  '네브래스카': 'Nebraska',
+  '크루제이루': 'Cruzeiro Youth',
+  '플루미넨시': 'Fluminense Youth',
+  '핀할리엔스': 'Pinheiros Youth',
+  '도레이시가': 'Toray Shiga',
+  '치비타노바': 'Civitanova',
+  '몬차 발리': 'Monza Volley',
+  '코넬리아노': 'Conegliano',
+  '베로 발리': 'Bero Volley',
+  '바키프방크': 'VakifBank',
+  '에자즈바시': 'Eczacibasi',
+  '페네르바체': 'Fenerbahce',
+  '쿠제이보루': 'Kuzeyboru',
+  '루빈 발리': 'Lublin Volley',
+  '브로츠와프': 'Wroclaw',
+  '캘리포니아': 'California',
+  '미들블로커': 'Middle Blocker',
+  '포스트시즌': 'postseason',
+  '자동 시뮬': 'simulated',
+  '개인 기록': 'personal stats',
+  '지난 시즌': 'Last season:',
+  '유스 졸업': 'Youth graduation',
+  '예선 탈락': 'failed to qualify',
+  '플레이오프': 'Playoff',
+  '리그 결승': 'League final',
+  '단판 승부': 'single match',
+  '대한민국': 'South Korea',
+  '이탈리아': 'Italy',
+  '튀르키예': 'Turkiye',
+  '세르비아': 'Serbia',
+  '네덜란드': 'Netherlands',
+  '불가리아': 'Bulgaria',
+  '콜롬비아': 'Colombia',
+  'V-리그': 'V-League',
+  '전국체전': 'National Sports Festival',
+  '대한항공': 'Korean Air',
+  '우리카드': 'Woori Card',
+  'KB손보': 'KB Insurance',
+  '삼성화재': 'Samsung Fire',
+  '한국전력': 'KEPCO',
+  '흥국생명': 'Heungkuk Life',
+  '현대건설': 'Hyundai E&C',
+  '화성시청': 'Hwaseong City',
+  '현대제철': 'Hyundai Steel',
+  '수원시청': 'Suwon City',
+  '대구시청': 'Daegu City',
+  '양산시청': 'Yangsan City',
+  '선명여고': 'Seonmyeong Girls HS',
+  '세화여고': 'Sehwa Girls HS',
+  '일신여상': 'Ilshin Girls Commercial HS',
+  '중앙여고': 'Jungang Girls HS',
+  '목포여상': 'Mokpo Girls Commercial HS',
+  '강릉여고': 'Gangneung Girls HS',
+  '성균관대': 'Sungkyunkwan Univ.',
+  '광주여대': 'Gwangju Women\'s Univ.',
+  '다카가와': 'Takagawa Gakuen HS',
+  '긴란카이': 'Kinrankai HS',
+  '하치오지': 'Hachioji HS',
+  '후루카와': 'Furukawa HS',
+  '가스카베': 'Kasukabe HS',
+  '세이토쿠': 'Setoku HS',
+  '쓰쿠바대': 'Univ. of Tsukuba',
+  '니혼체대': 'Nippon Sport Science Univ.',
+  '준텐도대': 'Juntendo Univ.',
+  '간사이대': 'Kansai Univ.',
+  '스탠퍼드': 'Stanford',
+  '플로리다': 'Florida',
+  '프라이아': 'Praia Youth',
+  '오자스쿠': 'Osasco Youth',
+  '블루테온': 'Bluteon',
+  '울프독스': 'Wolfdogs',
+  '제이텍트': 'JTEKT',
+  '도쿄GB': 'Tokyo GB',
+  '히로시마': 'Hiroshima',
+  '홋카이도': 'Hokkaido',
+  '히사미츠': 'Hisamitsu',
+  '마블러스': 'Marvelous',
+  '아스테모': 'Astemo',
+  '오카야마': 'Okayama',
+  '야마가타': 'Yamagata',
+  '트렌티노': 'Trentino',
+  '피아첸차': 'Piacenza',
+  '스칸디치': 'Scandicci',
+  '이스탄불': 'Istanbul',
+  '이즈미르': 'Izmir',
+  '트라브존': 'Trabzon',
+  '안탈리아': 'Antalya',
+  '사리예르': 'Sariyer',
+  '바르샤바': 'Warszawa',
+  '그단스크': 'Gdansk',
+  '크라쿠프': 'Krakow',
+  '벨하토프': 'Belchatow',
+  '켕지에진': 'Kedzierzyn',
+  '비엘스코': 'Bielsko-Biala',
+  '미엘레츠': 'Mielec',
+  '후쿠오카': 'Fukuoka',
+  '구마모토': 'Kumamoto',
+  '사이타마': 'Saitama',
+  '상파울루': 'Sao Paulo',
+  '스파이크': 'Spike',
+  '정규리그': 'regular season',
+  '→ 성장': '→ growth',
+  '챔피언전': 'championship',
+  '· 최종': '· final:',
+  '2선승제': 'best of 2',
+  '3선승제': 'best of 3',
+  '폴란드': 'Poland',
+  '브라질': 'Brazil',
+  '카타르': 'Qatar',
+  '프랑스': 'France',
+  '벨기에': 'Belgium',
+  '캐나다': 'Canada',
+  '멕시코': 'Mexico',
+  '이집트': 'Egypt',
+  '튀니지': 'Tunisia',
+  '카메룬': 'Cameroon',
+  '정관장': 'Jung Kwan Jang',
+  '수성고': 'Suseong HS',
+  '남성고': 'Namseong HS',
+  '송산고': 'Songsan HS',
+  '영생고': 'Yeongsaeng HS',
+  '옥천고': 'Okcheon HS',
+  '한봄고': 'Hanbom HS',
+  '인하대': 'Inha Univ.',
+  '경기대': 'Kyonggi Univ.',
+  '한양대': 'Hanyang Univ.',
+  '경희대': 'Kyung Hee Univ.',
+  '중부대': 'Joongbu Univ.',
+  '홍익대': 'Hongik Univ.',
+  '조선대': 'Chosun Univ.',
+  '단국대': 'Dankook Univ.',
+  '경일대': 'Kyungil Univ.',
+  '우석대': 'Woosuk Univ.',
+  '호남대': 'Honam Univ.',
+  '진자이': 'Jinzai HS',
+  '슈지쓰': 'Shujitsu HS',
+  '류코쿠': 'Ryukoku HS',
+  '주오대': 'Chuo Univ.',
+  '덴리대': 'Tenri Univ.',
+  '텍사스': 'Texas',
+  '켄터키': 'Kentucky',
+  '미나스': 'Minas Youth',
+  '바우루': 'Bauru Youth',
+  '산토리': 'Suntory',
+  '도레이': 'Toray',
+  '사카이': 'Sakai',
+  '나가노': 'Nagano',
+  'PFU': 'PFU',
+  '히메지': 'Himeji',
+  '아게오': 'Ageo',
+  '카리야': 'Kariya',
+  '페루자': 'Perugia',
+  '모데나': 'Modena',
+  '밀라노': 'Milano',
+  '베로나': 'Verona',
+  '임페로': 'Impero',
+  '노바라': 'Novara',
+  '부스토': 'Busto',
+  '피렌체': 'Firenze',
+  '앙카라': 'Ankara',
+  '부르사': 'Bursa',
+  '아다나': 'Adana',
+  '제슈프': 'Rzeszow',
+  '올슈틴': 'Olsztyn',
+  '리소프': 'Rzeszow',
+  '폴리체': 'Police',
+  '포즈난': 'Poznan',
+  '풀라드': 'Foolad',
+  '아이치': 'Aichi',
+  '오사카': 'Osaka',
+  '오이타': 'Oita',
+  '미야기': 'Miyagi',
+  '대표팀': 'national team',
+  '아포짓': 'Opposite',
+  '리베로': 'Libero',
+  '리시브': 'Receive',
+  '블로킹': 'Block',
+  '남자부': 'Men\'s',
+  '여자부': 'Women\'s',
+  '실업팀': 'semi-pro team',
+  '오른손': 'right hand',
+  '순위표': 'standings',
+  '배구부': 'Volleyball',
+  '리그전': 'league play',
+  '금메달': 'Gold',
+  '은메달': 'Silver',
+  '동메달': 'Bronze',
+  '시리즈': 'series',
+  '일본': 'Japan',
+  '미국': 'United States',
+  '중국': 'China',
+  '이란': 'Iran',
+  '호주': 'Australia',
+  '태국': 'Thailand',
+  '대만': 'Taiwan',
+  '인도': 'India',
+  '독일': 'Germany',
+  '체코': 'Czechia',
+  '칠레': 'Chile',
+  '페루': 'Peru',
+  '쿠바': 'Cuba',
+  '케냐': 'Kenya',
+  '한국': 'Korea',
+  '실업': 'Semi-Pro',
+  '상무': 'Sangmu',
+  '도요': 'Toyo HS',
+  '쇼요': 'Shoyo HS',
+  '세시': 'Sesi Youth',
+  '덴소': 'Denso',
+  '군마': 'Gunma',
+  '몬차': 'Monza',
+  '베로': 'Bero',
+  '코냐': 'Konya',
+  '제렌': 'Zeren',
+  '루빈': 'Lublin',
+  '우치': 'Lodz',
+  '라돔': 'Radom',
+  '톈진': 'Tianjin',
+  '대구': 'Daegu',
+  '충북': 'Chungbuk',
+  '인천': 'Incheon',
+  '경기': 'Gyeonggi',
+  '경남': 'Gyeongnam',
+  '서울': 'Seoul',
+  '전북': 'Jeonbuk',
+  '전남': 'Jeonnam',
+  '강원': 'Gangwon',
+  '도쿄': 'Tokyo',
+  '효고': 'Hyogo',
+  '고치': 'Kochi',
+  '문경': 'Mungyeong',
+  '화성': 'Hwaseong',
+  '부산': 'Busan',
+  '영천': 'Yeongcheon',
+  '수원': 'Suwon',
+  '양산': 'Yangsan',
+  '포항': 'Pohang',
+  '세터': 'Setter',
+  '체력': 'Stamina',
+  '멘탈': 'Mental',
+  '피로': 'Fatigue',
+  '디그': 'Digs',
+  '시즌': 'season',
+  '프로': 'Pro',
+  '대학': 'College',
+  '고교': 'High school',
+  '유스': 'Youth',
+  '왼손': 'left hand',
+  '연봉': 'Salary',
+  '종합': 'OVR',
+  '최종': 'final',
+  '서브': 'Serve',
+  '득점': ' pts',
+  '우승': 'champions',
+  '예선': 'Qualifying',
+  '4강': 'semifinal',
+  '활약': 'form',
+  '팀': 'team',
+};
+const I18N_TOKEN_KEYS = [
+  '무대를 밟을 기회입니다. 잡으면 커리어가 달라집니다.', '에서 뛸 대학을 고르세요. 팀 레이팅이 높을수록', '대표팀 유니폼을 입을 기회가 찾아왔습니다.', '무대를 마쳤습니다. 이제 프로 무대에서', '미국 대학 배구 (NCAA 여자부)', '미국 대학 배구 (NCAA)', '시모키타자와세이토쿠고 배구부', '대학 배구 U-리그 여대부', '이탈리아 유스 리그 여자부', '튀르키예 유스 리그 여자부', 'AVC 챔피언스리그 여자부', '이치리쓰아마가사키고 배구부', '펜스테이트 니타니 라이언스', '일본제철 사카이 블레이저스', 'SAGA 히사미츠 스프링스', 'NEC 레드로켓츠 가와사키', 'KUROBE 아쿠아페어리스', '폴란드 유스 리그 여자부', '브라질 유스 리그 여자부', 'GS칼텍스 서울 KIXX', '오사카가쿠인대부고 배구부', '히가시큐슈류코쿠고 배구부', '도레이 애로우즈 시즈오카', 'PFU 블루캐츠 이시카와', '아스테모 리바레 이바라키', '일본 고교 배구 여자부', '일본 대학 배구 여자부', '현대캐피탈 스카이워커스', '흥국생명 핑크스파이더스', '히가시후쿠오카고 배구부', '다카가와가쿠엔고 배구부', '후루카와가쿠엔고 배구부', '가스카베쿄에이고 배구부', '아오야마가쿠인대 배구부', '미나스 테니스클럽 유스', '제이텍트 스팅스 아이치', 'VC 나가노 트라이던트', '사이타마 아게오 메딕스', '에네르가 MKS 포즈난', 'E.Leclerc 라돔', '발리볼 네이션스 리그', '아프리카 배구 선수권', 'IBK기업은행 알토스', '한국도로공사 하이패스', '순다이가쿠엔고 배구부', '하치오지지센고 배구부', '네브래스카 코너스톤스', '사다 크루제이루 유스', '프라이아 클루베 유스', '산토리 선버즈 오사카', '도쿄 그레이트 베어스', '도레이 애로우즈 시가', 'BKS 비엘스코비아와', '대학 배구 U-리그', '이탈리아 유스 리그', '튀르키예 유스 리그', 'AVC 챔피언스리그', 'CEV 챔피언스리그', '아시아 배구 선수권', '북중미 배구 선수권', 'FIVB 세계선수권', '우리카드 우리WON', 'KB손해보험 스타즈', '현대건설 힐스테이트', '정관장 레드스파크스', '국군체육부대(상무)', '부산시체육회 배구단', '영천시체육회 배구단', '포항시체육회 배구단', '인하사대부고 배구부', '전주근영여고 배구부', '오사카국제고 배구부', '오사카체육대 배구부', '리쓰메이칸대 배구부', '세시 상파울루 유스', '이스탄불 아나톨리아', '튀르크 하바 욜라리', '디벨로프레스 리소프', '일정을 마쳤습니다.', '생활 · 언어 적응', 'SV.리그 여자부', '고교 배구 여자부', '폴란드 유스 리그', '브라질 유스 리그', 'U-리그 챔피언전', 'U-리그 베스트7', '일본 대학 선수권', 'NCAA 챔피언십', '유럽 배구 선수권', '남미 배구 선수권', 'OK저축은행 읏맨', '삼성화재 블루팡스', '제천산업고 배구부', '진주동명고 배구부', '목포과학대 배구부', '긴란카이고 배구부', '니혼체육대 배구부', '간토학원대 배구부', '도쿄학예대 배구부', 'UCLA 브루인스', '플로리다 게이터스', '켄터키 와일드캐츠', '보레아스 홋카이도', '아란마레 야마가타', '코넬리아노 볼레이', '부스토 아르시치오', '에자즈바시 비트라', '커리어 시뮬레이션', 'V-리그 여자부', '세리에 A1 W', '일본 고교 배구', '일본 대학 배구', 'U-리그 준결승', 'U-리그 챔피언', 'U-리그 MVP', '대한항공 점보스', '한국전력 빅스톰', 'SOOP 수퍼스', '화성시청 배구단', '현대제철 배구단', '수원시청 배구단', '대구시청 배구단', '양산시청 배구단', '선명여고 배구부', '세화여고 배구부', '일신여상 배구부', '중앙여고 배구부', '목포여상 배구부', '강릉여고 배구부', '성균관대 배구부', '광주여대 배구부', '진자이고 배구부', '오사카가쿠인대부', '슈지쓰고 배구부', '쓰쿠바대 배구부', '준텐도대 배구부', '아오야마가쿠인대', '간사이대 배구부', 'USC 트로전스', '스탠퍼드 카디널', '플루미넨시 유스', '핀할리엔스 유스', '오사카 블루테온', '울프독스 나고야', '히로시마 선더스', '오사카 마블러스', '빅토리나 히메지', '덴소 에어리비즈', '쿠인시즈 카리야', '오카야마 시걸스', '치비타노바 발리', '스칸디치 볼레이', '이즈미르 스포르', '트라브존 스포르', '안탈리아 스포르', '바르샤바 레기아', '볼리 브로츠와프', '톈진 보하이은행', '대한민국 대표팀', '아웃사이드 히터', '경기 자동 시뮬', '포스트시즌 탈락', '도미니카공화국', '에펠레르 리기', '유스 챔피언십', 'IBK기업은행', '수성고 배구부', '남성고 배구부', '송산고 배구부', '영생고 배구부', '옥천고 배구부', '한봄고 배구부', '인하대 배구부', '경기대 배구부', '한양대 배구부', '경희대 배구부', '중부대 배구부', '홍익대 배구부', '조선대 배구부', '단국대 배구부', '경일대 배구부', '우석대 배구부', '호남대 배구부', '히가시후쿠오카', '도요고 배구부', '쇼요고 배구부', '주오대 배구부', '덴리대 배구부', '텍사스 롱혼스', '오자스쿠 유스', '군마 그린윙스', '트렌티노 발리', '밀라노 볼레이', '피아첸차 발리', '임페로 볼레이', '노바라 볼레이', '피렌체 볼레이', '앙카라 스포르', '부르사 스포르', '아다나 스포르', '그단스크 발리', '크라쿠프 발리', '벨하토프 발리', '켕지에진 발리', '케미크 폴리체', '스탈 미엘레츠', '풀라드 시르잔', '미나스제라이스', '리우데자네이루', '최정상급 활약', '팀 성적 없음', '신인 드래프트', '정식 계약으로', '조별리그 탈락', 'V-리그 콜업', '진출 · 상대', '푸에르토리코', '세리에 A1', '술탄스 리그', '타우론 리가', '고교 선수권', '하계 올림픽', 'OK저축은행', '한국도로공사', '국군체육부대', '부산시체육회', '영천시체육회', '포항시체육회', '충무 실업단', '인하사대부고', '전주근영여고', '순다이가쿠엔', '리쓰메이칸대', '바우루 유스', '페루자 발리', '모데나 볼리', '밀라노 발리', '베로나 발리', '코냐 스포르', '갈라타사라이', '제렌 스포르', '하바 욜라리', '제슈프 발리', '올슈틴 발리', 'ŁKS 우치', '펜실베이니아', '네브래스카주', '준수한 활약', '무난한 활약', '아쉬운 활약', '부진한 시즌', '리시브 효율', '마지막 저장', '준플레이오프', '챔피언결정전', '1위 결정전', '리그 준결승', '카자흐스탄', '슬로베니아', '우크라이나', '아르헨티나', '베네수엘라', 'SV.리그', '플루스리가', '고교 배구', '실업 배구', '아시안게임', '현대캐피탈', 'GS칼텍스', '제천산업고', '진주동명고', '목포과학대', '아마가사키', '오사카국제', '간토학원대', '도쿄학예대', '오사카체대', '펜스테이트', '네브래스카', '크루제이루', '플루미넨시', '핀할리엔스', '도레이시가', '치비타노바', '몬차 발리', '코넬리아노', '베로 발리', '바키프방크', '에자즈바시', '페네르바체', '쿠제이보루', '루빈 발리', '브로츠와프', '캘리포니아', '미들블로커', '포스트시즌', '자동 시뮬', '개인 기록', '지난 시즌', '유스 졸업', '예선 탈락', '플레이오프', '리그 결승', '단판 승부', '대한민국', '이탈리아', '튀르키예', '세르비아', '네덜란드', '불가리아', '콜롬비아', 'V-리그', '전국체전', '대한항공', '우리카드', 'KB손보', '삼성화재', '한국전력', '흥국생명', '현대건설', '화성시청', '현대제철', '수원시청', '대구시청', '양산시청', '선명여고', '세화여고', '일신여상', '중앙여고', '목포여상', '강릉여고', '성균관대', '광주여대', '다카가와', '긴란카이', '하치오지', '후루카와', '가스카베', '세이토쿠', '쓰쿠바대', '니혼체대', '준텐도대', '간사이대', '스탠퍼드', '플로리다', '프라이아', '오자스쿠', '블루테온', '울프독스', '제이텍트', '도쿄GB', '히로시마', '홋카이도', '히사미츠', '마블러스', '아스테모', '오카야마', '야마가타', '트렌티노', '피아첸차', '스칸디치', '이스탄불', '이즈미르', '트라브존', '안탈리아', '사리예르', '바르샤바', '그단스크', '크라쿠프', '벨하토프', '켕지에진', '비엘스코', '미엘레츠', '후쿠오카', '구마모토', '사이타마', '상파울루', '스파이크', '정규리그', '→ 성장', '챔피언전', '· 최종', '2선승제', '3선승제', '폴란드', '브라질', '카타르', '프랑스', '벨기에', '캐나다', '멕시코', '이집트', '튀니지', '카메룬', '정관장', '수성고', '남성고', '송산고', '영생고', '옥천고', '한봄고', '인하대', '경기대', '한양대', '경희대', '중부대', '홍익대', '조선대', '단국대', '경일대', '우석대', '호남대', '진자이', '슈지쓰', '류코쿠', '주오대', '덴리대', '텍사스', '켄터키', '미나스', '바우루', '산토리', '도레이', '사카이', '나가노', 'PFU', '히메지', '아게오', '카리야', '페루자', '모데나', '밀라노', '베로나', '임페로', '노바라', '부스토', '피렌체', '앙카라', '부르사', '아다나', '제슈프', '올슈틴', '리소프', '폴리체', '포즈난', '풀라드', '아이치', '오사카', '오이타', '미야기', '대표팀', '아포짓', '리베로', '리시브', '블로킹', '남자부', '여자부', '실업팀', '오른손', '순위표', '배구부', '리그전', '금메달', '은메달', '동메달', '시리즈', '일본', '미국', '중국', '이란', '호주', '태국', '대만', '인도', '독일', '체코', '칠레', '페루', '쿠바', '케냐', '한국', '실업', '상무', '도요', '쇼요', '세시', '덴소', '군마', '몬차', '베로', '코냐', '제렌', '루빈', '우치', '라돔', '톈진', '대구', '충북', '인천', '경기', '경남', '서울', '전북', '전남', '강원', '도쿄', '효고', '고치', '문경', '화성', '부산', '영천', '수원', '양산', '포항', '세터', '체력', '멘탈', '피로', '디그', '시즌', '프로', '대학', '고교', '유스', '왼손', '연봉', '종합', '최종', '서브', '득점', '우승', '예선', '4강', '활약', '팀'
+];
+/* 숫자·단위 뒤에 붙는 조각 — 문장 끝에 남는 경우를 줄인다 */
+const I18N_RULES = [
+  [/(\d+)\s*년차/g, 'Year $1'],
+  [/(\d+)\s*회/g, '×$1'],
+  [/(\d+)\s*경기/g, '$1 matches'],
+  [/(\d+)\s*개/g, '$1'],
+  [/(\d+)\s*점/g, '$1 pts'],
+  [/(\d+)\s*위/g, function (m, n) { return i18nOrd(n); }],
+  [/(\d+)\s*승/g, '$1W'],
+  [/(\d+)\s*패/g, '$1L'],
+  [/(\d+)\s*명/g, '$1'],
+  [/(\d+)\s*곳/g, '$1 offers'],
+  [/(\d+)\s*차전/g, 'game $1'],
+  [/^승\s/, 'W '],
+  [/^패\s/, 'L ']
+];
+/* @I18N-DATA-END */
+
+let LANG = 'ko';
+try { if (localStorage.getItem(LANG_KEY) === 'en') LANG = 'en'; } catch (e) { /* 저장 공간 없음 */ }
+function isEN() { return LANG === 'en'; }
+/* 1 → 1st, 2 → 2nd … (순위 표기) */
+function i18nOrd(n) {
+  const v = Number(n);
+  if (!isFinite(v)) return String(n);
+  const k = v % 100;
+  const s = ['th', 'st', 'nd', 'rd'];
+  return String(v) + (s[(k - 20) % 10] || s[k] || s[0]);
+}
+
+const I18N_KO_TEXT = new WeakMap();   // 텍스트 노드 → 원래 한국어
+const I18N_KO_ATTR = new WeakMap();   // 요소 → { 속성: 원래 한국어 }
+let I18N_MO = null;
+
+/* 번역문 찾기 — 완전 일치 → 숫자 자리(#) 일치 → 단위 규칙 → 고유명사 순서.
+   어느 단계든 한국어가 남으면 바꾸지 않고 그대로 둔다(화면이 반쯤 섞이지 않게). */
+function i18nLookup(raw) {
+  const t = String(raw).trim();
+  if (!t) return null;
+  if (Object.prototype.hasOwnProperty.call(I18N_EN, t)) return I18N_EN[t];
+  if (!I18N_HANGUL.test(t)) return null;
+  /* 숫자·금액 자리를 # 으로 */
+  const nums = [];
+  const pat = t.replace(/[₩¥€]\s?[\d.,]+[MK]?|\d+(?:[.,]\d+)?/g, m => { nums.push(m); return '#'; });
+  if (Object.prototype.hasOwnProperty.call(I18N_EN_NUM, pat)) {
+    let i = 0;
+    return I18N_EN_NUM[pat].replace(/#/g, () => (nums[i] != null ? nums[i++] : '#'));
+  }
+  /* 단위 규칙 + 고유명사 — 한국어가 하나도 남지 않을 때만 쓴다 */
+  let s = t;
+  for (let i = 0; i < I18N_RULES.length; i++) s = s.replace(I18N_RULES[i][0], I18N_RULES[i][1]);
+  for (let i = 0; i < I18N_TOKEN_KEYS.length; i++) {
+    const k = I18N_TOKEN_KEYS[i];
+    if (s.indexOf(k) >= 0) s = s.split(k).join(I18N_TOKENS[k]);
+  }
+  if (s !== t && !I18N_HANGUL.test(s)) return s;
+  return null;
+}
+function i18nWrap(raw, en) {
+  const lead = /^\s*/.exec(raw)[0];
+  const tail = /\s*$/.exec(raw)[0];
+  return lead + en + tail;
+}
+function i18nTextNode(node) {
+  const raw = node.nodeValue;
+  if (!raw || !I18N_HANGUL.test(raw)) return;
+  const p = node.parentNode;
+  if (p && p.nodeType === 1 && /^(SCRIPT|STYLE)$/i.test(p.nodeName)) return;
+  const en = i18nLookup(raw);
+  if (en == null) return;
+  if (!I18N_KO_TEXT.has(node)) I18N_KO_TEXT.set(node, raw);
+  node.nodeValue = i18nWrap(raw, en);
+}
+function i18nElAttrs(el) {
+  if (!el || el.nodeType !== 1 || !el.attributes) return;
+  for (let i = 0; i < I18N_ATTRS.length; i++) {
+    const a = I18N_ATTRS[i];
+    if (!el.hasAttribute(a)) continue;
+    const raw = el.getAttribute(a);
+    if (!raw || !I18N_HANGUL.test(raw)) continue;
+    const en = i18nLookup(raw);
+    if (en == null) continue;
+    let m = I18N_KO_ATTR.get(el);
+    if (!m) { m = {}; I18N_KO_ATTR.set(el, m); }
+    if (m[a] == null) m[a] = raw;
+    el.setAttribute(a, en);
+  }
+}
+/* 이미 그려진 화면 한 덩어리(+새로 붙는 요소)를 영어로 */
+function i18nTree(root) {
+  if (!root) return;
+  if (root.nodeType === 3) { i18nTextNode(root); return; }
+  if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+  if (root.nodeType === 1) {
+    if (/^(SCRIPT|STYLE)$/i.test(root.nodeName)) return;
+    i18nElAttrs(root);
+  }
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, null);
+  let n;
+  while ((n = walk.nextNode())) {
+    if (n.nodeType === 3) i18nTextNode(n);
+    else i18nElAttrs(n);
+  }
+}
+/* 한국어로 되돌리기 — 번역할 때 남겨 둔 원문을 그대로 복원한다 */
+function i18nRestoreAttrs(el) {
+  const m = I18N_KO_ATTR.get(el);
+  if (!m) return;
+  Object.keys(m).forEach(a => el.setAttribute(a, m[a]));
+  I18N_KO_ATTR.delete(el);
+}
+function i18nRestore(root) {
+  if (!root) return;
+  if (root.nodeType === 3) {
+    if (I18N_KO_TEXT.has(root)) { root.nodeValue = I18N_KO_TEXT.get(root); I18N_KO_TEXT.delete(root); }
+    return;
+  }
+  if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+  if (root.nodeType === 1) i18nRestoreAttrs(root);
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, null);
+  let n;
+  while ((n = walk.nextNode())) {
+    if (n.nodeType === 3) {
+      if (I18N_KO_TEXT.has(n)) { n.nodeValue = I18N_KO_TEXT.get(n); I18N_KO_TEXT.delete(n); }
+    } else i18nRestoreAttrs(n);
+  }
+}
+function i18nStart() {
+  if (I18N_MO) return;
+  I18N_MO = new MutationObserver(function (muts) {
+    if (!isEN()) return;
+    for (let i = 0; i < muts.length; i++) {
+      const m = muts[i];
+      if (m.type === 'characterData') i18nTextNode(m.target);
+      else if (m.type === 'attributes') i18nElAttrs(m.target);
+      else {
+        for (let j = 0; j < m.addedNodes.length; j++) {
+          const n = m.addedNodes[j];
+          if (n.nodeType === 1) i18nTree(n);
+          else if (n.nodeType === 3) i18nTextNode(n);
+        }
+      }
+    }
+  });
+  I18N_MO.observe(document.body, {
+    childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS
+  });
+}
+function i18nStop() {
+  if (I18N_MO) { I18N_MO.disconnect(); I18N_MO = null; }
+}
+/* 현재 언어를 화면 전체에 적용 — 화면을 다시 그리지 않고 DOM 만 바꾼다 */
+function paintLang() {
+  $$('.tb-lang [data-lang]').forEach(b => {
+    const on = b.dataset.lang === (isEN() ? 'en' : 'ko');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+function applyLang() {
+  document.documentElement.lang = isEN() ? 'en' : 'ko';
+  if (isEN()) {
+    document.title = DOC_TITLE_EN;
+    i18nStart();
+    i18nTree(document.body);
+  } else {
+    i18nStop();
+    i18nRestore(document.body);
+    document.title = DOC_TITLE_KO;
+  }
+  paintLang();
+}
+function setLang(l) {
+  const next = l === 'en' ? 'en' : 'ko';
+  if (next === LANG) { paintLang(); return; }
+  LANG = next;
+  try { localStorage.setItem(LANG_KEY, LANG); } catch (e) { /* 저장 공간 없음 */ }
+  applyLang();
+}
+
 /* ---------------------------------- data ---------------------------------- */
 const STATS = [
   { k: 'spike', n: '스파이크' },
@@ -122,7 +1794,10 @@ function formTeamText(f) {
   const poTxt = f.poTxt === '우승' ? '우승' : f.poTxt === '탈락' ? '포스트시즌 탈락' : '';
   return [rankTxt, poTxt].filter(Boolean).join(' · ') || '팀 성적 없음';
 }
-function formMultText(f) { return (f ? Math.round(f.mult * 100) / 100 : 1).toFixed(2) + '배'; }
+function formMultText(f) {
+  const v = (f ? Math.round(f.mult * 100) / 100 : 1).toFixed(2);
+  return isEN() ? '×' + v : v + '배';
+}
 
 /* 고교 배구 명문 (남자부) */
 const HS_TEAMS = [
@@ -1134,6 +2809,22 @@ const LEFT_LINES = [
   '블로커가 예상하지 못한 왼손 강타가 코트에 꽂힙니다',
   '왼손에서 나오는 까다로운 궤적! 리시버가 흔들립니다'
 ];
+const OPP_PLAYS_EN = [
+  'Their ${n} hammers it to the floor',
+  'Their block stuffs ${me}’s attack',
+  'Their ${n} tips into the gap',
+  'Their serve rattles our reception',
+  'Their ${n}’s delayed attack lands',
+  'Our set breaks down and we give away a point'
+];
+const OPP_PLAYS_L_EN = [
+  'Their ${n}’s hit blasts through ${me}’s reception',
+  'Their ${n}’s tip falls before ${me} can reach it',
+  'Their serve rattles ${me}’s reception and the attack collapses',
+  'We are late on their ${n}’s delayed hit',
+  'Our set breaks down and we give away a point',
+  'Their ${n}’s hit glances off the dig and goes out'
+];
 const OPP_PLAYS = [
   '상대 ${n}의 강타가 코트에 떨어집니다',
   '상대 블로킹이 ${me}의 공격을 막아냅니다',
@@ -1343,6 +3034,163 @@ const NAME_POOLS = {
     m: ['알렉세이', '다니야르', '예르лан', '누르수탄'], f: ['아이나', '딜나라', '사우레']
   }
 };
+/* 영문 모드에서 쓰는 선수 이름 풀 — 한국어 표기를 로마자 표기로 옮긴 것.
+   order 는 한국어 풀과 같다(서양권 '이름 성', 동아시아 '성 이름'). */
+const NAME_POOLS_EN = {
+  KR: { order: 'sur-first',
+    sur: ['Kim', 'Lee', 'Park', 'Choi', 'Jung', 'Kang', 'Cho', 'Yoon', 'Jang', 'Lim', 'Han', 'Oh', 'Seo', 'Shin', 'Kwon', 'Hwang', 'Ahn', 'Song', 'Ryu', 'Hong'],
+    m: ['Dohyun', 'Jaewon', 'Minjae', 'Sunghoon', 'Junyoung', 'Hyunwoo', 'Taeyang', 'Jihoo', 'Gyumin', 'Seungwoo', 'Donghyuk', 'Jungwoo', 'Siwoo', 'Haram', 'Yoonseong', 'Gunwoo'],
+    f: ['Haneul', 'Seoyeon', 'Jiwon', 'Minji', 'Chaewon', 'Sua', 'Dain', 'Yuna', 'Yerin', 'Sohee', 'Doyeon', 'Gaeun', 'Hayoon', 'Jia', 'Eunseo', 'Nayeon'] },
+  JP: { order: 'sur-first',
+    sur: ['Sato', 'Suzuki', 'Takahashi', 'Tanaka', 'Ito', 'Watanabe', 'Yamamoto', 'Nakamura', 'Kobayashi', 'Kato'],
+    m: ['Ren', 'Haruto', 'Yuki', 'Sota', 'Kaito', 'Riku', 'Minato', 'Asahi', 'Daichi', 'Shota'],
+    f: ['Yui', 'Aoi', 'Hinata', 'Mio', 'Sakura', 'Riko', 'Haruka', 'Yuna', 'Akari', 'Momo'] },
+  CN: { order: 'sur-first',
+    sur: ['Wang', 'Li', 'Zhang', 'Liu', 'Chen', 'Zhao', 'Wu', 'Xu'],
+    m: ['Lei', 'Hao', 'Jun', 'Tao', 'Peng', 'Yuchen'],
+    f: ['Weihan', 'Mei', 'Xinyi', 'Jia', 'Lu', 'Ting'] },
+  IT: { order: 'given-first',
+    sur: ['Giannelli', 'Michieletto', 'Romano', 'Rigoni', 'Galassi', 'Balini', 'Cortese', 'Anzani'],
+    m: ['Luca', 'Marco', 'Alessandro', 'Davide', 'Matteo', 'Simone', 'Lorenzo', 'Filippo'],
+    f: ['Sara', 'Giulia', 'Chiara', 'Martina', 'Eleonora', 'Valeria', 'Francesca'] },
+  PL: { order: 'given-first',
+    sur: ['Kowalski', 'Nowak', 'Lewandowski', 'Zielinski', 'Bartosz', 'Mazur', 'Biesczuk', 'Kubiak'],
+    m: ['Jakub', 'Mateusz', 'Kamil', 'Piotr', 'Tomasz', 'Pawel', 'Grzegorz'],
+    f: ['Anja', 'Katarzyna', 'Marta', 'Joanna', 'Agata', 'Julia'] },
+  TR: { order: 'given-first',
+    sur: ['Yilmaz', 'Demir', 'Kaya', 'Sahin', 'Aydin', 'Ozturk', 'Arslan', 'Koc'],
+    m: ['Emre', 'Murat', 'Burak', 'Hakan', 'Kemal', 'Ozan', 'Ibrahim'],
+    f: ['Elif', 'Zeynep', 'Merve', 'Ayse', 'Selin', 'Deniz'] },
+  US: { order: 'given-first',
+    sur: ['Smith', 'Johnson', 'Williams', 'Brown', 'Davis', 'Miller', 'Moore', 'Taylor'],
+    m: ['Jake', 'Tyler', 'Connor', 'Brandon', 'Eric', 'Jordan', 'Kyle'],
+    f: ['Emily', 'Kate', 'Madison', 'Olivia', 'Sophie', 'Hannah'] },
+  BR: { order: 'given-first',
+    sur: ['Silva', 'Santos', 'Oliveira', 'Sousa', 'Costa', 'Pereira', 'Lima', 'Alves'],
+    m: ['Lucas', 'Matheus', 'Thiago', 'Bruno', 'Gabriel', 'Leonardo', 'Rafael'],
+    f: ['Ana', 'Camila', 'Bruna', 'Gabriela', 'Larissa', 'Juliana'] },
+  RS: { order: 'given-first',
+    sur: ['Jovanovic', 'Petrovic', 'Nikolic', 'Markovic', 'Stojanovic', 'Radovanovic'],
+    m: ['Nikola', 'Marko', 'Luka', 'Stefan', 'Milos', 'Dusan'],
+    f: ['Jelena', 'Milica', 'Ana', 'Tijana', 'Bojana'] },
+  FR: { order: 'given-first',
+    sur: ['Dupont', 'Leclerc', 'Morin', 'Garnier', 'Roussel', 'Fournier', 'Desvres'],
+    m: ['Lucas', 'Thomas', 'Mathis', 'Antoine', 'Clement', 'Jean'],
+    f: ['Camille', 'Lea', 'Manon', 'Claire', 'Eva'] },
+  DE: { order: 'given-first',
+    sur: ['Mueller', 'Schmidt', 'Weber', 'Wagner', 'Fischer', 'Hoffmann', 'Klein'],
+    m: ['Jonas', 'Leon', 'Lukas', 'Florian', 'Maximilian', 'Felix'],
+    f: ['Lena', 'Julia', 'Hannah', 'Sophia', 'Mia'] },
+  NL: { order: 'given-first',
+    sur: ['de Vries', 'Jansen', 'Bakker', 'Wijsher', 'Meyer', 'Smit'],
+    m: ['Dylan', 'Lukas', 'Jaap', 'Wouter', 'Niels', 'Tom'],
+    f: ['Sanne', 'Fleur', 'Julie', 'Anne', 'Lise'] },
+  BE: { order: 'given-first',
+    sur: ['Vermeulen', 'Janssens', 'Claeys', 'Verhaege', 'de Wijs'],
+    m: ['Wouter', 'Jorn', 'Tom', 'Niels', 'Ruben'],
+    f: ['Brit', 'Elin', 'Charlotte', 'Laura'] },
+  BG: { order: 'sur-first',
+    sur: ['Ivanov', 'Petrov', 'Dimitrov', 'Georgiev', 'Stoykov'],
+    m: ['Georgi', 'Ivan', 'Nikolay', 'Dimitar', 'Hristo'],
+    f: ['Maria', 'Elena', 'Desislava'] },
+  CZ: { order: 'given-first',
+    sur: ['Novak', 'Svoboda', 'Dvorak', 'Prochazka', 'Cermak'],
+    m: ['Jakub', 'Tomas', 'Martin', 'Vojtech', 'Lukas'],
+    f: ['Tereza', 'Katerina', 'Barbora'] },
+  UA: { order: 'sur-first',
+    sur: ['Shevchenko', 'Kovalenko', 'Boytenko', 'Melnyk', 'Bondarenko'],
+    m: ['Oleksandr', 'Andriy', 'Taras', 'Dmytro', 'Ivan'],
+    f: ['Olena', 'Kateryna', 'Maria'] },
+  SI: { order: 'given-first',
+    sur: ['Novak', 'Hrovat', 'Kovacic', 'Zaprnic', 'Vincic'],
+    m: ['Luka', 'Matic', 'Jan', 'Timen', 'Klemen'],
+    f: ['Tina', 'Anja', 'Nina'] },
+  IR: { order: 'given-first',
+    sur: ['Motahed', 'Kazemi', 'Ahmadi', 'Hosseini', 'Ghasemi', 'Rahimi'],
+    m: ['Mehdi', 'Ali', 'Saleh', 'Mohammad', 'Amir', 'Reza'],
+    f: ['Zahra', 'Fatemeh', 'Niru'] },
+  QA: { order: 'given-first',
+    sur: ['Al-Kater', 'Al-Mohalla', 'Ali', 'Hassan', 'Al-Sadi'],
+    m: ['Abdullah', 'Hassan', 'Khalid', 'Yousuf', 'Saeed'],
+    f: ['Fatima', 'Mariam', 'Noor'] },
+  AR: { order: 'given-first',
+    sur: ['Gonzalez', 'Rodriguez', 'Perez', 'Martinez', 'Romero', 'Silva'],
+    m: ['Matias', 'Lucas', 'Santiago', 'Facundo', 'Nicolas'],
+    f: ['Camila', 'Valentina', 'Agustina'] },
+  CL: { order: 'given-first',
+    sur: ['Gonzalez', 'Munoz', 'Rojas', 'Vera', 'Castro'],
+    m: ['Sebastian', 'Matias', 'Cristobal', 'Nicolas'],
+    f: ['Catalina', 'Francisca', 'Antonia'] },
+  CO: { order: 'given-first',
+    sur: ['Gomez', 'Rodriguez', 'Vargas', 'Ortega', 'Castro'],
+    m: ['Santiago', 'Andres', 'Camilo', 'Juan'],
+    f: ['Valentina', 'Isabella', 'Laura'] },
+  PE: { order: 'given-first',
+    sur: ['Quispe', 'Rojas', 'Garcia', 'Flores', 'Vargas'],
+    m: ['Diego', 'Sebastian', 'Luis', 'Jorge'],
+    f: ['Andrea', 'Camila', 'Sofia'] },
+  VE: { order: 'given-first',
+    sur: ['Perez', 'Jose', 'Rodriguez', 'Gonzalez'],
+    m: ['Luis', 'Jose', 'Carlos', 'Miguel'],
+    f: ['Gabriela', 'Daniela', 'Oriana'] },
+  CA: { order: 'given-first',
+    sur: ['Smith', 'Tremblay', 'Martin', 'Leclerc', 'Wilson'],
+    m: ['Ryan', 'Ethan', 'Noah', 'Liam'],
+    f: ['Emily', 'Sarah', 'Megan'] },
+  MX: { order: 'given-first',
+    sur: ['Hernandez', 'Garcia', 'Martinez', 'Lopez', 'Sanchez'],
+    m: ['Diego', 'Luis', 'Carlos', 'Andres'],
+    f: ['Ana', 'Paula', 'Mariana'] },
+  DO: { order: 'given-first',
+    sur: ['Pena', 'Martinez', 'Rodriguez', 'Jimenez', 'Santos'],
+    m: ['Jose', 'Luis', 'Enrique', 'Francisco'],
+    f: ['Brenda', 'Carolina', 'Yokari'] },
+  PR: { order: 'given-first',
+    sur: ['Rivera', 'Molina', 'Ortiz', 'Santiago', 'Delgado'],
+    m: ['Jorge', 'Luis', 'Carlos', 'Eduardo'],
+    f: ['Natalia', 'Diana', 'Carolina'] },
+  CU: { order: 'given-first',
+    sur: ['Perez', 'Martinez', 'Rodriguez', 'Gonzalez', 'Hernandez'],
+    m: ['Yoandy', 'Osniel', 'Rivan', 'Marlon'],
+    f: ['Regla', 'Susana', 'Daymara'] },
+  EG: { order: 'given-first',
+    sur: ['Hassan', 'Ibrahim', 'Mahmoud', 'Moustafa', 'Abdella'],
+    m: ['Ahmed', 'Mohamed', 'Omar', 'Karim'],
+    f: ['Fatima', 'Mariam', 'Salma'] },
+  TN: { order: 'given-first',
+    sur: ['Ben Salem', 'Trabelsi', 'Ali', 'Bouazizi'],
+    m: ['Yassine', 'Amine', 'Mehdi', 'Sami'],
+    f: ['Mariam', 'Nir', 'Salma'] },
+  CM: { order: 'given-first',
+    sur: ['Abi', 'Ondoua', 'Fotto', 'Njock'],
+    m: ['Samuel', 'Eric', 'Joel', 'Patrice'],
+    f: ['Brenda', 'Nadine', 'Aurelie'] },
+  KE: { order: 'given-first',
+    sur: ['Otieno', 'Wanyama', 'Kimani', 'Mutua'],
+    m: ['Brian', 'Dennis', 'Joseph', 'Emmanuel'],
+    f: ['Grace', 'Mary', 'Agnes'] },
+  AU: { order: 'given-first',
+    sur: ['Smith', 'Jones', 'Taylor', 'Williams', 'Brown'],
+    m: ['Jack', 'Liam', 'Noah', 'Luke'],
+    f: ['Emily', 'Chloe', 'Jessica'] },
+  TH: { order: 'given-first',
+    sur: ['Saengsuwan', 'Chaichum', 'Promchan', 'Suksombun'],
+    m: ['Nakhon', 'Pichet', 'Thanakhon', 'Wirat'],
+    f: ['Piyada', 'Napa', 'Chula'] },
+  TW: { order: 'sur-first',
+    sur: ['Chen', 'Lin', 'Huang', 'Li', 'Wu'],
+    m: ['Weichung', 'Zihao', 'Minghan', 'Junjie'],
+    f: ['Yating', 'Xinyi', 'Chienhui'] },
+  IN: { order: 'given-first',
+    sur: ['Kumar', 'Sharma', 'Singh', 'Patel'],
+    m: ['Rahul', 'Arjun', 'Vikram', 'Sanjay'],
+    f: ['Priya', 'Anjali', 'Nisha'] },
+  KZ: { order: 'given-first',
+    sur: ['Akhmetov', 'Zhanayev', 'Ospanov', 'Badiyev'],
+    m: ['Alexey', 'Daniyar', 'Yerlan', 'Nursultan'],
+    f: ['Aina', 'Dilnara', 'Saure'] }
+};
+
 /* 이름 풀이 없는 나라는 권역별 기본 풀을 쓴다 */
 const NAME_FALLBACK = { ASIA: 'JP', EU: 'IT', SA: 'BR', NA: 'US', AF: 'EG' };
 function namePoolFor(code) {
@@ -1350,9 +3198,15 @@ function namePoolFor(code) {
   const conf = (INTL_NATIONS.find(n => n.code === code) || {}).conf || 'EU';
   return NAME_POOLS[NAME_FALLBACK[conf] || 'US'];
 }
+/* 영문 모드에서 쓰는 이름 풀 — 없으면 권역 기본 풀의 영문판 */
+function namePoolEnFor(code) {
+  if (NAME_POOLS_EN[code]) return NAME_POOLS_EN[code];
+  const conf = (INTL_NATIONS.find(n => n.code === code) || {}).conf || 'EU';
+  return NAME_POOLS_EN[NAME_FALLBACK[conf] || 'EU'] || NAME_POOLS_EN.US;
+}
 /* 국가 코드에 맞는 선수 이름 — code 가 없으면 내 국적을 쓴다 */
 function playerNameFor(code, gender) {
-  const p = namePoolFor(code || curNat().code);
+  const p = isEN() ? namePoolEnFor(code || curNat().code) : namePoolFor(code || curNat().code);
   const first = pick((gender === 'F' && p.f) ? p.f : p.m);
   const last = pick(p.sur);
   return p.order === 'sur-first' ? last + ' ' + first : first + ' ' + last;
@@ -1454,6 +3308,8 @@ function normNumber(v) {
 }
 function posDefaultNo(pos) { return POS_DEFAULT_NO[pos] || 10; }
 /* 화면에 쓸 등번호 — 저장값 → 예전 필드(jersey) → 포지션 기본값 순으로 채운다 */
+/* 라벨 옆에 쓰는 나이 — 영문은 숫자만 */
+function ageText(n) { return isEN() ? String(n) : '만 ' + n + '세'; }
 function jerseyNo() {
   if (!G) return 10;
   const n = normNumber(G.number);
@@ -1670,6 +3526,17 @@ function salaryText() {
   return L.sym + s;
 }
 function wonText(n) {
+  if (isEN()) {
+    const v = Number(n) || 0;
+    const a = Math.abs(v);
+    const sign = v < 0 ? '-' : '';
+    if (a >= 1e6) {
+      const m = a / 1e6;
+      return sign + '₩' + (m >= 100 ? Math.round(m) : (Math.round(m * 10) / 10).toFixed(1).replace(/\.0$/, '')) + 'M';
+    }
+    if (a >= 1e3) return sign + '₩' + Math.round(a / 1e3) + 'K';
+    return sign + '₩' + Math.round(a);
+  }
   if (n >= 1e8) {
     const v = n / 1e8;
     return (v >= 10 ? v.toFixed(0) : v.toFixed(1).replace(/\.0$/, '')) + '억원';
@@ -1679,11 +3546,29 @@ function wonText(n) {
 }
 function stageLabel() {
   const inPost = !!(G.season && G.season.lg);
+  if (isEN()) {
+    const post = inPost ? 'postseason' : 'regular season';
+    if (G.stage === 'hs') return youthName() + ' · ' + (inPost ? hsCupName() : post);
+    if (G.stage === 'college') return 'College year ' + G.colYear + ' · ' + post;
+    if (G.stage === 'retired') return 'Retired';
+    if (isSemi()) return 'Semi-pro year ' + G.proYear + ' · ' + (inPost ? 'championship' : 'league play');
+    return 'Pro year ' + G.proYear + ' · ' + post;
+  }
   if (G.stage === 'hs') return youthName() + ' · ' + (inPost ? hsCupName() : '정규리그');
   if (G.stage === 'college') return '대학 ' + G.colYear + '년차 · ' + (inPost ? '챔피언전' : '정규리그');
   if (G.stage === 'retired') return '은퇴';
   if (isSemi()) return '실업 ' + G.proYear + '년차 · ' + (inPost ? '챔피언전' : '리그전');
   return '프로 ' + G.proYear + '년차 · ' + (inPost ? '포스트시즌' : '정규리그');
+}
+/* 방송 바용 짧은 단계 표기 (영문은 폭을 아낀다) */
+function stageLabelShort() {
+  if (!isEN()) return stageLabel();
+  const inPost = !!(G.season && G.season.lg);
+  if (G.stage === 'hs') return youthName() + (inPost ? ' · cup' : ' · league');
+  if (G.stage === 'college') return 'College ' + G.colYear + (inPost ? ' · cup' : ' · league');
+  if (G.stage === 'retired') return 'Retired';
+  if (isSemi()) return 'Semi-pro ' + G.proYear + (inPost ? ' · cup' : ' · league');
+  return 'Pro ' + G.proYear + (inPost ? ' · postseason' : ' · league');
 }
 function seasonYear() {
   if (G.stage === 'hs') return 2027 + (G.yearIndex - 1);
@@ -1691,6 +3576,11 @@ function seasonYear() {
   return (G.proStartYear || 2030) + (G.proYear - 1);
 }
 function stageName() {
+  if (isEN()) {
+    if (G.stage === 'hs') return youthName();
+    if (G.stage === 'college') return 'College year ' + G.colYear;
+    return 'Year ' + G.proYear;
+  }
   if (G.stage === 'hs') return youthName();
   if (G.stage === 'college') return '대학 ' + G.colYear + '년차';
   return G.proYear + '년차';
@@ -1698,6 +3588,7 @@ function stageName() {
 /* 고교(한국·일본) 또는 유스(그 외 국적) 무대의 학년 표기 */
 function youthName() {
   const n = curNat().code;
+  if (isEN()) return (n === 'KR' || n === 'JP') ? 'HS year ' + G.yearIndex : 'Youth year ' + G.yearIndex;
   return (n === 'KR' || n === 'JP') ? '고' + G.yearIndex : '유스 ' + G.yearIndex + '년차';
 }
 function perfScore() {
@@ -2163,12 +4054,12 @@ function faHTML(ev) {
 
   return '<div class="evscreen">' +
     '<div class="evhead"><div class="evkick">' + seasonYear() + ' FA 시장 · No. ' + jerseyNo() + '</div>' +
-    '<h2>자유계약 <em>FA</em></h2>' +
+    '<h2>' + (isEN() ? 'Free <em>agency</em>' : '자유계약 <em>FA</em>') + '</h2>' +
     '<p>계약이 만료되었습니다. 이적할 구단을 고르거나<br>친정팀과 다시 계약할 수 있습니다.</p></div>' +
     '<div class="kv">' +
     '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
     '<div class="k"><div class="kk">직전 시즌</div><div class="vv" style="font-size:16px">' + perfGrade(G.lastPerf) + '</div></div>' +
-    '<div class="k"><div class="kk">나이</div><div class="vv">만 ' + G.age + '세</div></div>' +
+    '<div class="k"><div class="kk">나이</div><div class="vv">' + ageText(G.age) + '</div></div>' +
     '<div class="k"><div class="kk">오퍼</div><div class="vv">' + offers.length + '곳</div></div>' +
     '</div>' +
     (list.length
@@ -2261,11 +4152,13 @@ function militaryHTML(ev) {
       '<p>국군체육부대는 실업 리그에서 뛰며 병역을 마치는 무대입니다.<br>2시즌을 보내면 군필로 친정팀에 복귀합니다.</p></div>';
     body = '<div class="kv" style="margin-top:6px">' +
       '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
-      '<div class="k"><div class="kk">나이</div><div class="vv">만 ' + G.age + '세</div></div>' +
+      '<div class="k"><div class="kk">나이</div><div class="vv">' + ageText(G.age) + '</div></div>' +
       '<div class="k"><div class="kk">상무 합격률</div><div class="vv" style="color:var(--amber)">' + Math.round(sangmuChance() * 100) + '%</div></div>' +
       '<div class="k"><div class="kk">현재 소속</div><div class="vv" style="font-size:15px">' + esc(G.team.short) + '</div></div>' +
       '</div>' +
-      '<div class="hint" style="margin-top:14px">미루다 만 28세가 되면 <b>강제 현역 입대</b>입니다.<br>아시안게임 금메달·올림픽 메달을 따면 <b>병역특례</b>로 바로 면제됩니다.</div>';
+      '<div class="hint" style="margin-top:14px">' + (isEN()
+        ? 'Delay past age 28 and you are <b>enlisted for active duty</b>.<br>An Asian Games gold or an Olympic medal grants a <b>military exemption</b>.'
+        : '미루다 만 28세가 되면 <b>강제 현역 입대</b>입니다.<br>아시안게임 금메달·올림픽 메달을 따면 <b>병역특례</b>로 바로 면제됩니다.') + '</div>';
     buttons = '<button class="btn" id="mapply">상무 지원</button><button class="btn ghost" id="mdefer">계속 선수생활 (입대 연기)</button>';
   }
   return '<div class="evscreen">' + head + body +
@@ -2826,7 +4719,7 @@ function createProfileHTML() {
     '</div></div>' +
 
     '<div class="acts" style="margin-top:22px"><button class="act primary wide" id="nextbtn">' +
-    '<div class="at">다음: ' + (nat.code === 'KR' || nat.code === 'JP' ? '고교 선택' : '유스팀 선택') + '</div><div class="as">' + esc(natLeague(nat.code).hs) + ' 8팀 중에서 선택합니다</div></button></div>'
+    '<div class="at">다음: ' + (nat.code === 'KR' || nat.code === 'JP' ? '고교 선택' : '유스팀 선택') + '</div><div class="as">' + esc(natLeague(nat.code).hs) + (isEN() ? ' · choose from 8 teams' : ' 8팀 중에서 선택합니다') + '</div></button></div>'
     '<div class="foot"><span class="fnote">진행 상황은 자동 저장됩니다.<br>언제 닫아도 이어서 할 수 있어요.</span></div>' +
     '</div>';
 }
@@ -3057,7 +4950,7 @@ function hubHTML() {
   return '<div class="bcast">' +
     '<span class="live"><i></i>생중계</span>' +
     '<span class="bcast-title">' + esc(bcastTitle) + '</span>' +
-    '<span class="bcast-round">' + stageLabel() + '</span>' +
+    '<span class="bcast-round">' + stageLabelShort() + '</span>' +
     '</div>' +
 
     '<div class="idcard">' +
@@ -3074,7 +4967,7 @@ function hubHTML() {
     (ovs ? '<span class="badge ovs">' + L.key + ' · ' + leagueNameOf(L) + '</span>' : '') +
     (G.national ? '<span class="badge ovs">국가대표</span>' : '') +
     '</div>' +
-    '<div class="teamline"><b>' + esc(G.team.name) + '</b> · ' + stageName() +
+    '<div class="teamline"><span class="tltxt"><b>' + esc(G.team.name) + '</b> · ' + stageName() + '</span>' +
     '<span class="agelbl' + (G.age >= 33 ? ' vet' : '') + '">만 ' + G.age + '세</span></div>' +
     '</div></div>' +
     '<div class="gauges">' +
@@ -3106,7 +4999,8 @@ function hubHTML() {
     /* 어느 단계에서든 바로 은퇴 — 확인 시트를 거친다 */
     '<div class="retirewrap">' +
     '<button class="btn ghost retirebtn" id="retirenow">현역 은퇴</button>' +
-    '<div class="rthin">' + stageLabel() + ' 단계 · 지금까지 기록으로 총결산</div>' +
+    '<div class="rthin"><span>' + stageLabel() + '</span><span>' + (isEN()
+      ? ' · summarize your career so far' : ' 단계 · 지금까지 기록으로 총결산') + '</span></div>' +
     '</div>' +
 
     '<div class="foot"><span class="fnote">' + esc(G.team.name) + ' · ' + stageLabel() + '<br>커리어 ' + G.career.m + '경기 ' + G.career.w + '승 ' + G.career.l + '패 · ' +
@@ -3117,8 +5011,9 @@ function hubHTML() {
 /* ----------------------------- league result ------------------------------ */
 function leagueTableHTML(lg) {
   let html = '<div class="lgtable">' +
-    '<div class="lgrow hd"><span class="rk">#</span><span class="tn">팀</span>' +
-    '<span class="num">경기</span><span class="num">승</span><span class="num">패</span><span class="num pts">승점</span></div>';
+    '<div class="lgrow hd"><span class="rk">#</span><span class="tn">' + (isEN() ? 'Team' : '팀') + '</span>' +
+    '<span class="num">' + (isEN() ? 'P' : '경기') + '</span><span class="num">' + (isEN() ? 'W' : '승') + '</span>' +
+    '<span class="num">' + (isEN() ? 'L' : '패') + '</span><span class="num pts">' + (isEN() ? 'Pts' : '승점') + '</span></div>';
   lg.rows.forEach((r, i) => {
     const rank = i + 1;
     html += '<div class="lgrow' + (r.me ? ' me' : '') + '">' +
@@ -3177,7 +5072,7 @@ function leagueHTML() {
   const first = qual ? po.rounds[0] : null;
   return '<div class="evscreen">' +
     '<div class="evhead"><div class="evkick">' + lg.year + ' 시즌 · ' + esc(lg.name) + '</div>' +
-    '<h2>정규리그 <em>최종 순위</em></h2>' +
+    '<h2>' + (isEN() ? 'Regular season <em>wrap-up</em>' : '정규리그 <em>최종 순위</em>') + '</h2>' +
     '<p>' + lg.games + '경기 정규리그를 모두 치렀습니다.<br>' +
     (qual ? first.name + ' 진출 · 상대 <b>' + esc(first.oppShort) + '</b>' : '아쉽게 포스트시즌 진출에 실패했습니다.') + '</p></div>' +
     '<div class="kv" style="margin-top:12px">' +
@@ -4081,7 +5976,9 @@ function rally() {
         addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b> — ' + pick(PLAYS.S) + '</span>');
       } else {
         const mate = mateName();
-        addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b>의 토스 → ' + esc(mate) + ' 공격 성공</span>');
+        addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b>' + (isEN()
+          ? '’s set → ' + esc(mate) + ' puts it away'
+          : '의 토스 → ' + esc(mate) + ' 공격 성공') + '</span>');
       }
     } else {
       const mine = Math.random() < 0.26;
@@ -4097,13 +5994,14 @@ function rally() {
         addFeed('me', scoreTag() + '<span class="ft"><b>' + esc(G.name) + '</b> — ' + line + '</span>');
       } else {
         const mate = mateName();
-        addFeed('me', scoreTag() + '<span class="ft">' + esc(mate) + '의 공격이 통했습니다</span>');
+        addFeed('me', scoreTag() + '<span class="ft">' + esc(mate) + (isEN() ? '’s attack lands' : '의 공격이 통했습니다') + '</span>');
       }
     }
   } else {
     M.b++; M.lastWin = false;
     const oppName = pick(M.opp.players);
-    const t = pick(isL ? OPP_PLAYS_L : OPP_PLAYS).replace('${n}', oppName).replace('${me}', G.name);
+    const t = pick(isEN() ? (isL ? OPP_PLAYS_L_EN : OPP_PLAYS_EN) : (isL ? OPP_PLAYS_L : OPP_PLAYS))
+      .replace('${n}', oppName).replace('${me}', G.name);
     addFeed('opp', scoreTag() + '<span class="ft">' + t + '</span>');
   }
 }
@@ -4199,12 +6097,12 @@ function renderClutch(list, resolve) {
     '<div class="clutch-sub">' + sub + (deuce ? ' <b style="color:var(--amber)">듀스 승부</b>' : '') + '</div>' +
     '<div class="tacts">' + list.map((o, i) => {
       const t = o.t;
-      const pct = Math.round(o.p * 100);
+      /* 성공 확률은 화면에 내지 않는다 — 고르는 재미를 위해 내부 확률만 쓴다 */
       return '<button class="tact' + (i === 0 ? ' t0' : '') + '" data-i="' + i + '">' +
         '<div><div class="tn">' + t.name + '</div>' +
         '<div class="td"><span class="risk-tag ' + t.risk + '">' + t.riskTxt + '</span>' +
-        STATS.find(s => s.k === t.stat).n + ' ' + G.stats[t.stat] + ' · ' + t.desc + '</div></div>' +
-        '<div class="pc"><b>' + pct + '%</b><i>성공 확률</i></div>' +
+        '<span class="tdinfo"><span class="tds">' + STATS.find(s => s.k === t.stat).n + ' ' + G.stats[t.stat] + '</span>' +
+        ' · <span class="tdd">' + t.desc + '</span></span></div></div>' +
         '</button>';
     }).join('') + '</div>' +
     '</div>';
@@ -4417,11 +6315,15 @@ function renderPending() {
 
 function seasonHTML(d) {
   const yr = d.year;
-  const title = d.isPro ? ('프로 ' + d.proYear + '년차')
-    : d.stage === 'college' ? ('대학 ' + (d.colYear || 1) + '년차')
-      : ((curNat().code === 'KR' || curNat().code === 'JP') ? '고' + d.yearIndex : '유스 ' + d.yearIndex + '년차');
+  const title = isEN()
+    ? (d.isPro ? 'Pro year ' + d.proYear
+      : d.stage === 'college' ? 'College year ' + (d.colYear || 1)
+        : ((curNat().code === 'KR' || curNat().code === 'JP') ? 'HS year ' + d.yearIndex : 'Youth year ' + d.yearIndex))
+    : (d.isPro ? ('프로 ' + d.proYear + '년차')
+      : d.stage === 'college' ? ('대학 ' + (d.colYear || 1) + '년차')
+        : ((curNat().code === 'KR' || curNat().code === 'JP') ? '고' + d.yearIndex : '유스 ' + d.yearIndex + '년차'));
   const rows =
-    (d.age != null ? row('나이', '만 ' + d.age + '세') : '') +
+    (d.age != null ? row('나이', ageText(d.age)) : '') +
     (d.aging ? row('종합 능력', d.ovBefore + ' → ' + d.ovAfter + ' (−' + (d.ovBefore - d.ovAfter) + ')', 'down') : '') +
     (d.aging ? '<div class="rrow wrap"><span class="rk">에이징 커브</span><span class="rv down">' + d.agingText + '</span></div>' : '') +
     (d.lgName ? row('정규리그', d.lgRank + '위 / ' + d.lgTeams + '팀 · ' + d.lgW + '승 ' + d.lgL + '패 · ' + d.lgPts + '승점', d.lgRank <= 4 ? 'up' : '') : '') +
@@ -4737,11 +6639,17 @@ function draftHTML(ev) {
   const T = draftTarget();
   const semiOff = semiTeamFor(G.name);
   const canCollege = G.stage === 'hs';
-  const missTxt = T.key !== 'KR'
-    ? '아쉽게 지명받지 못했습니다.<br><b>' + esc(T.name) + '</b> 하위권 구단의 수련선수로 입단해 기회를 노립니다.'
-    : '아쉽게 지명받지 못했습니다.<br>' + (canCollege
-      ? '대학 무대에서 다시 도전하거나, <b>' + esc(semiOff.name) + '</b>에서 기회를 노릴 수 있습니다.'
-      : esc(semiOff.name) + '에서 다시 기회를 노립니다.');
+  const missTxt = isEN()
+    ? (T.key !== 'KR'
+      ? 'You were not picked.<br>You join <b>' + esc(T.name) + '</b> as a training player and chase your chance there.'
+      : 'You were not picked.<br>' + (canCollege
+        ? 'Try again in college, or look for a chance with <b>' + esc(semiOff.name) + '</b>.'
+        : 'Look for another chance with ' + esc(semiOff.name) + '.'))
+    : (T.key !== 'KR'
+      ? '아쉽게 지명받지 못했습니다.<br><b>' + esc(T.name) + '</b> 하위권 구단의 수련선수로 입단해 기회를 노립니다.'
+      : '아쉽게 지명받지 못했습니다.<br>' + (canCollege
+        ? '대학 무대에서 다시 도전하거나, <b>' + esc(semiOff.name) + '</b>에서 기회를 노릴 수 있습니다.'
+        : esc(semiOff.name) + '에서 다시 기회를 노립니다.'));
   const pickNote = dr.rank ? '<div class="sh-sub" style="margin-top:6px">' + esc(dr.team.name) + ' 지명' +
     (dr.train ? ' · 수련선수 계약' : '') + '</div>' : '';
 
@@ -4977,8 +6885,13 @@ function nationalHTML(data) {
     '<div class="sec-head"><h2>올해 국제대회</h2><div class="ov">' + comps.length + '개 대회</div></div>' +
     list +
     '</div>' +
-    '<div class="hint" style="margin-top:12px">합류하면 대회마다 <b>조별리그(예선) 2경기 → 준결승(4강) → 결승·동메달전</b>을 치릅니다. ' +
-    (curNat().code === 'KR' && G.gender !== 'F' ? '아시안게임 금메달 · 올림픽 메달이면 <b>병역특례</b>가 주어집니다.' : '국제대회 메달은 커리어 기록에 남습니다.') + '</div>' +
+    '<div class="hint" style="margin-top:12px">' + (isEN()
+      ? 'Each competition runs <b>2 group matches → semifinal → final / bronze match</b>. ' +
+        (curNat().code === 'KR' && G.gender !== 'F'
+          ? 'An Asian Games gold or an Olympic medal brings a <b>military exemption</b>.'
+          : 'International medals go on your career record.')
+      : '합류하면 대회마다 <b>조별리그(예선) 2경기 → 준결승(4강) → 결승·동메달전</b>을 치릅니다. ' +
+        (curNat().code === 'KR' && G.gender !== 'F' ? '아시안게임 금메달 · 올림픽 메달이면 <b>병역특례</b>가 주어집니다.' : '국제대회 메달은 커리어 기록에 남습니다.')) + '</div>' +
     '<div id="nbtn" style="margin-top:18px"></div>' +
     '</div>';
 }
@@ -5256,7 +7169,7 @@ function retireOfferHTML(d) {
     '<h2>은퇴 <em>권유</em></h2>' +
     '<p>구단이 현역 은퇴를 권유했습니다.<br>' + esc(why) + '</p></div>' +
     '<div class="kv">' +
-    '<div class="k"><div class="kk">나이</div><div class="vv">만 ' + G.age + '세</div></div>' +
+    '<div class="k"><div class="kk">나이</div><div class="vv">' + ageText(G.age) + '</div></div>' +
     '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
     '<div class="k"><div class="kk">전성기 대비</div><div class="vv" style="font-size:16px;color:var(--danger)">−' + Math.max(0, peak - ov) + '</div></div>' +
     '<div class="k"><div class="kk">지난 시즌 평가</div><div class="vv" style="font-size:16px">' + perfGrade(G.lastPerf) + '</div></div>' +
@@ -5369,7 +7282,7 @@ function retireHTML() {
   const awards = c.awards.slice(-8).map(a => '<span class="chip gold">' + a.name + '</span>').join('');
   return '<div class="evscreen">' +
     '<div class="evhead"><div class="evkick">커리어 총결산</div>' +
-    '<h2>은퇴 · <em>커리어 총결산</em></h2></div>' +
+    '<h2>' + (isEN() ? 'Retirement <em>in numbers</em>' : '은퇴 · <em>커리어 총결산</em>') + '</h2></div>' +
     (G.retireNote ? '<div class="agingbox">' + esc(G.retireNote) + '</div>' : '') +
     '<div class="bigresult"><div class="grade">' + grade.g + '</div><div class="gl2">커리어 등급</div></div>' +
     '<div class="tcard">' +
@@ -5568,6 +7481,14 @@ function accOverall(d) {
 }
 function accStageOf(d) {
   if (!d || !d.stage) return '';
+  if (isEN()) {
+    if (d.stage === 'retired') return 'Retired';
+    if (d.stage === 'hs') return 'HS year ' + (d.yearIndex || 1);
+    if (d.stage === 'college') return 'College year ' + (d.colYear || 0);
+    if (d.team && d.team.league === SEMI_LEAGUE) return 'Semi-pro year ' + (d.proYear || 1);
+    if (d.stage === 'pro') return 'Pro year ' + (d.proYear || 1);
+    return '';
+  }
   if (d.stage === 'retired') return '은퇴';
   if (d.stage === 'hs') return '고' + (d.yearIndex || 1);
   if (d.stage === 'college') return '대학 ' + (d.colYear || 0) + '년차';
@@ -5582,6 +7503,10 @@ function accFmtDate(iso) {
   const k = new Date(t + 9 * 3600 * 1000);
   const mo = k.getUTCMonth() + 1, da = k.getUTCDate();
   const hh = String(k.getUTCHours()).padStart(2, '0'), mm = String(k.getUTCMinutes()).padStart(2, '0');
+  if (isEN()) {
+    const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][mo - 1];
+    return mon + ' ' + da + ', ' + hh + ':' + mm;
+  }
   return mo + '월 ' + da + '일 ' + hh + ':' + mm;
 }
 /* 한 선수 = 한 슬롯. 선수 생성 시각으로 슬롯 키를 잡아 다시 저장하면 같은 행을 덮어쓴다 */
@@ -5775,7 +7700,8 @@ function accRowHTML(r) {
     '<span class="rm">' + esc(p.name) + ' · ' + esc(accStageOf(d)) + ' · 종합 <b>' + accOverall(d) + '</b></span>' +
     '<span class="rm sub">' + esc((d.team && d.team.name) || '—') + ' · ' + accFmtDate(r.created_at) + '</span>' +
     '</button>' +
-    '<button class="acct-del" type="button" data-del="' + esc(r.id) + '" aria-label="' + esc(d.name || '선수') + ' 삭제">삭제</button>' +
+    '<button class="acct-del" type="button" data-del="' + esc(r.id) + '" aria-label="' + (isEN()
+      ? 'Delete ' + esc(d.name || 'player') : esc(d.name || '선수') + ' 삭제') + '">삭제</button>' +
     '</div>';
 }
 function accInHTML() {
@@ -6013,6 +7939,10 @@ async function refreshVisitors() {
 }
 
 function initHeader() {
+  /* 언어 전환 — 누르면 화면 전체가 그 자리에서 바뀐다 */
+  $$('.tb-lang [data-lang]').forEach(b => {
+    b.onclick = () => setLang(b.dataset.lang);
+  });
   const btn = $('#tb-donate');
   if (btn) {
     const copy = () => {
@@ -6042,4 +7972,5 @@ function initHeader() {
   render();
   initHeader();
   accInit();
+  applyLang();     /* 저장해 둔 언어로 시작 — KO 면 아무 일도 하지 않는다 */
 })();
