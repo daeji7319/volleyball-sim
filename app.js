@@ -4835,9 +4835,10 @@ function startIntlNextMatch() {
   const o = intlCurrentOpp(T);
   if (!o) { finishIntlTournament('', []); return; }
   const stageTxt = intlCompStageText(T);
+  const comp = INTL_COMPS[T.key] || INTL_COMPS.VNL;
   startMatch('intl', {
     opp: { name: o.name, short: o.name, code: o.code, flag: o.flag, rating: o.rating, players: oppPlayers(6, o.code) },
-    title: T.name + ' · ' + stageTxt,
+    title: comp.short + ' · ' + stageTxt,
     noAdvance: true,
     intlEvent: { key: T.key, name: T.name, stage: stageTxt, phase: T.phase }
   });
