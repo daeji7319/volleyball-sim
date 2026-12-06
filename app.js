@@ -581,18 +581,18 @@ function createHTML() {
     '<path d="M12 27c30 13 42 33 74 46"/>' +
     '<path d="M88 27c-30 13-42 33-74 46"/>' +
     '</svg>' +
-    '<div class="kicker">V-LEAGUE CAREER SIM</div>' +
+    '<div class="kicker">V-리그 커리어 시뮬레이션</div>' +
     '<h1>배구선수 <em>키우기</em></h1>' +
     '<p>고교 무대에서 시작해 드래프트, 프로, 해외 리그까지.<br>당신의 커리어를 직접 만들어 보세요.</p>' +
     '</div>' +
 
-    '<div class="field"><div class="fl"><span class="lbl">Player Name</span><span class="lbl">선수 이름</span></div>' +
-    '<input class="nameinput" id="pname" maxlength="10" placeholder="예: 은성" value="' + esc(DRAFT_CHAR.name) + '"></div>' +
+    '<div class="field"><div class="fl"><span class="lbl">선수 이름</span></div>' +
+    '<input class="nameinput" id="pname" maxlength="10" placeholder="예: 이현우" value="' + esc(DRAFT_CHAR.name) + '"></div>' +
 
-    '<div class="field"><div class="fl"><span class="lbl">Position</span><span class="lbl">포지션</span></div>' +
+    '<div class="field"><div class="fl"><span class="lbl">포지션</span></div>' +
     '<div class="posgrid">' + cards + '</div></div>' +
 
-    '<div class="field"><div class="fl"><span class="lbl">Dominant Hand</span><span class="lbl">주 사용 손</span></div>' +
+    '<div class="field"><div class="fl"><span class="lbl">주 사용 손</span></div>' +
     '<div class="seg">' +
     '<button class="segbtn' + (hand === 'R' ? ' on' : '') + '" data-hand="R"><div class="sl">오른손</div><div class="ss">안정적인 각도 · 스파이크 +1</div></button>' +
     '<button class="segbtn' + (hand === 'L' ? ' on' : '') + '" data-hand="L"><div class="sl">왼손</div><div class="ss">변칙 각도 · 아포짓 보너스</div></button>' +
@@ -633,13 +633,13 @@ function hubHTML() {
   const c = cond();
   const ovs = isOverseas();
   const L = leagueOf();
-  const condColor = c >= 70 ? 'var(--volt)' : c >= 45 ? 'var(--gold)' : 'var(--red)';
+  const condColor = c >= 70 ? 'var(--mint)' : c >= 45 ? 'var(--amber)' : 'var(--danger)';
   const risk = Math.round(G.injuryRisk);
 
   const statRows = STATS.map(s => {
     const key = p.keys.indexOf(s.k) >= 0;
     const v = G.stats[s.k];
-    const col = key ? 'var(--volt)' : 'rgba(255,255,255,.42)';
+    const col = key ? 'var(--accent)' : 'rgba(148,163,184,.6)';
     return '<div class="srow' + (key ? ' key' : '') + '"><span class="sn">' + s.n + '</span>' +
       '<div class="track"><i style="width:' + v + '%;background:' + col + '"></i></div>' +
       '<span class="sv">' + v + '</span></div>';
@@ -664,7 +664,7 @@ function hubHTML() {
     '<div class="at">개인 훈련</div><div class="as">선택한 능력 +2~5 · 피로 증가</div></button>';
   actHTML += '<button class="act primary" data-act="match"' + (injuryBlock ? ' disabled' : '') + '>' + icon('match') +
     '<div class="at">경기 출전</div><div class="as">' + (injuryBlock ? '부상 결장 ' + G.injuryOut + '턴' : 'vs ' + nextOppName()) + '</div>' +
-    (injuryBlock ? '<span class="lock">OUT</span>' : '') + '</button>';
+    (injuryBlock ? '<span class="lock">결장</span>' : '') + '</button>';
   actHTML += '<button class="act" data-act="rest">' + icon('rest') +
     '<div class="at">휴식 / 재활</div><div class="as">피로 −35 · 부상 위험 ↓</div></button>';
   if (G.stage === 'pro') {
@@ -681,7 +681,7 @@ function hubHTML() {
     '<div class="cell volt"><div class="cv">' + Math.round(G.popularity) + '</div><div class="cs">팬 인기도</div></div>';
 
   return '<div class="bcast">' +
-    '<span class="live"><i></i>LIVE</span>' +
+    '<span class="live"><i></i>생중계</span>' +
     '<span class="bcast-title">' + esc(bcastTitle) + '</span>' +
     '<span class="bcast-round">' + stageLabel() + '</span>' +
     '</div>' +
@@ -700,24 +700,24 @@ function hubHTML() {
     '<div class="teamline"><b>' + esc(G.team.name) + '</b> · ' + (G.stage === 'hs' ? '고' + G.yearIndex : G.proYear + '년차') + '</div>' +
     '</div></div>' +
     '<div class="gauges">' +
-    '<div class="gauge"><div class="gl"><span class="lbl">Condition</span><span class="gv" style="color:' + condColor + '">' + c + '</span></div>' +
+    '<div class="gauge"><div class="gl"><span class="lbl">컨디션</span><span class="gv" style="color:' + condColor + '">' + c + '</span></div>' +
     '<div class="track"><i style="width:' + c + '%;background:' + condColor + '"></i></div></div>' +
-    '<div class="gauge"><div class="gl"><span class="lbl">Injury Risk</span><span class="gv" style="color:' + (risk > 55 ? 'var(--red)' : 'var(--muted)') + '">' + risk + '%</span></div>' +
-    '<div class="track"><i style="width:' + risk + '%;background:' + (risk > 55 ? 'var(--red)' : 'rgba(255,255,255,.3)') + '"></i></div></div>' +
+    '<div class="gauge"><div class="gl"><span class="lbl">부상 위험</span><span class="gv" style="color:' + (risk > 55 ? 'var(--danger)' : 'var(--muted)') + '">' + risk + '%</span></div>' +
+    '<div class="track"><i style="width:' + risk + '%;background:' + (risk > 55 ? 'var(--danger)' : 'rgba(148,163,184,.45)') + '"></i></div></div>' +
     '</div>' +
-    (ovs ? '<div class="gauges" style="margin-top:10px"><div class="gauge"><div class="gl"><span class="lbl">현지 적응</span><span class="gv" style="color:var(--cyan)">' + Math.round(G.adapt) + '</span></div><div class="track"><i style="width:' + G.adapt + '%;background:var(--cyan)"></i></div></div>' +
+    (ovs ? '<div class="gauges" style="margin-top:10px"><div class="gauge"><div class="gl"><span class="lbl">현지 적응</span><span class="gv" style="color:var(--accent-2)">' + Math.round(G.adapt) + '</span></div><div class="track"><i style="width:' + G.adapt + '%;background:var(--accent-2)"></i></div></div>' +
       '<div class="gauge"><div class="gl"><span class="lbl">소속 리그</span><span class="gv" style="color:var(--muted)">' + L.name + '</span></div></div></div>' : '') +
     '</div>' +
 
     '<div class="strip">' + stripCells + '</div>' +
 
     '<div class="section">' +
-    '<div class="sec-head"><h2>ABILITY</h2><div class="ov"><b>' + ov + '</b> 종합</div></div>' +
+    '<div class="sec-head"><h2>능력치</h2><div class="ov"><b>' + ov + '</b> 종합</div></div>' +
     '<div class="stats">' + statRows + '</div>' +
     '</div>' +
 
     '<div class="section">' +
-    '<div class="sec-head"><h2>TROPHY ROOM</h2><div class="ov">' + G.career.m + '경기 ' + G.career.w + '승</div></div>' +
+    '<div class="sec-head"><h2>수상 기록</h2><div class="ov">' + G.career.m + '경기 ' + G.career.w + '승</div></div>' +
     '<div class="shelf">' + shelfItems.join('') + '</div>' +
     '</div>' +
 
@@ -785,7 +785,7 @@ function openTrain() {
   el.innerHTML = '<div class="sheet"><div class="grab"></div>' +
     '<div class="sh-title">개인 훈련</div>' +
     '<div class="sh-sub">이번 시즌 집중할 훈련을 고르세요. 피로가 높으면 성장이 줄어듭니다.' +
-    (eff < 1 ? ' <b style="color:var(--gold)">현재 성장 효율 ' + Math.round(eff * 100) + '%</b>' : '') + '</div>' +
+    (eff < 1 ? ' <b style="color:var(--amber)">현재 성장 효율 ' + Math.round(eff * 100) + '%</b>' : '') + '</div>' +
     '<div class="sh-body">' + gs.map((g, i) => {
       const keys = Object.keys(g.stats);
       const preview = keys.map(k => {
@@ -1027,9 +1027,9 @@ function renderMatchScreen() {
   if (M.kind === 'pro-playoff' && G.team.league === '실업 배구') title = '실업 챔피언전';
   app.innerHTML =
     '<div class="mtop">' +
-    '<span class="live"><i></i>LIVE</span>' +
+    '<span class="live"><i></i>생중계</span>' +
     '<div class="mk"><b>' + esc(title) + '</b><span>' + esc(M.opp.name) + ' · ' + seasonYear() + '</span></div>' +
-    '<button class="skipbtn" id="skip">⏩ 빨리감기</button>' +
+    '<button class="skipbtn" id="skip">빨리감기 »</button>' +
     '</div>' +
     '<div class="board" id="board"></div>' +
     '<div class="setline"><span class="sl-l" id="setlbl"><span class="pulse"></span>1세트 진행 중</span><span class="sl-r" id="setinfo">25점제 · 5세트</span></div>' +
@@ -1045,10 +1045,10 @@ function renderBoard() {
   const done = M.sets.length;
   const playing = !M.over && M.mySets < 3 && M.oppSets < 3;
 
-  let head = '<div class="brow hd"><span class="bt">TEAM</span>';
+  let head = '<div class="brow hd"><span class="bt">팀</span>';
   for (let i = 0; i < 5; i++) {
     let txt = 'S' + (i + 1);
-    if (i === done && playing) txt = 'NOW';
+    if (i === done && playing) txt = '진행';
     head += '<span class="bs' + (i === done && playing ? ' now' : '') + '">' + txt + '</span>';
   }
   head += '</div>';
@@ -1213,13 +1213,13 @@ function renderClutch(list, resolve) {
     '<div class="clutch-tag">승부처 · ' + setNo + '세트</div>' +
     '<div class="clutch-score"><span>' + M.a + '</span> : ' + M.b + '</div>' +
     '<div class="clutch-title">' + (myMP ? '매치포인트! 마지막 한 점을 잡아라' : '상대 매치포인트 · 막아라') + '</div>' +
-    '<div class="clutch-sub">' + sub + (deuce ? ' <b style="color:var(--gold)">듀스 승부</b>' : '') + '</div>' +
+    '<div class="clutch-sub">' + sub + (deuce ? ' <b style="color:var(--amber)">듀스 승부</b>' : '') + '</div>' +
     '<div class="tacts">' + list.map((o, i) => {
       const t = o.t;
       const pct = Math.round(o.p * 100);
       return '<button class="tact' + (i === 0 ? ' t0' : '') + '" data-i="' + i + '">' +
         '<div><div class="tn">' + t.name + '</div>' +
-        '<div class="td"><span class="risk ' + t.risk + '">' + t.riskTxt + '</span>' +
+        '<div class="td"><span class="risk-tag ' + t.risk + '">' + t.riskTxt + '</span>' +
         STATS.find(s => s.k === t.stat).n + ' ' + G.stats[t.stat] + ' · ' + t.desc + '</div></div>' +
         '<div class="pc"><b>' + pct + '%</b><i>성공 확률</i></div>' +
         '</button>';
@@ -1318,8 +1318,8 @@ async function finishMatch() {
   const score = M.sets.map(s => s.a + ':' + s.b).join('  ');
   const kind = M.kind;
   const title = win ? '경기 승리' : '경기 패배';
-  const sub = esc(G.team.short) + ' <b style="color:var(--volt)">' + M.mySets + '</b> : <b style="color:var(--red)">' + M.oppSets + '</b> ' + esc(M.opp.short) +
-    '<br><span style="color:var(--dim);font-size:11.5px">세트 스코어 ' + score + ' · 나의 득점 ' + M.pts + '점</span>';
+  const sub = esc(G.team.short) + ' <b style="color:var(--accent)">' + M.mySets + '</b> : <b style="color:var(--danger)">' + M.oppSets + '</b> ' + esc(M.opp.short) +
+    '<br><span style="color:var(--dim);font-size:12.5px">세트 스코어 ' + score + ' · 나의 득점 ' + M.pts + '점</span>';
 
   const noAdvance = !!M.noAdvance;
   M = null;
@@ -1356,7 +1356,7 @@ function seasonHTML(d) {
 
   const headline = d.awards.indexOf('MVP') >= 0 ? 'MVP' : d.awards.length ? d.awards[0] : d.perf >= 70 ? '최고의 시즌' : '시즌 종료';
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">SEASON ' + yr + '</div>' +
+    '<div class="evhead"><div class="evkick">' + yr + ' 시즌</div>' +
     '<h2>' + title + ' <em>' + headline + '</em></h2>' +
     '<p>' + yr + ' 시즌이 끝났습니다. 기록을 돌아봅니다.</p></div>' +
     '<div class="stats" style="margin-top:6px">' + rows + '</div>' +
@@ -1412,7 +1412,7 @@ function draftHTML() {
         : '평가가 갈리는 선수입니다. 보여줄 시간이 부족했습니다.';
 
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">2029 V-LEAGUE ROOKIE DRAFT</div>' +
+    '<div class="evhead"><div class="evkick">2029 V-리그 신인 드래프트</div>' +
     '<h2>프로 <em>신인 드래프트</em></h2>' +
     '<p>고교 3년의 기록이 지명 순위를 결정합니다.</p></div>' +
     '<div class="draftboard">' + board.join('') + '</div>' +
@@ -1423,8 +1423,8 @@ function draftHTML() {
     '<div class="k"><div class="kk">팬 인기도</div><div class="vv">' + Math.round(G.popularity) + '</div></div>' +
     '</div>' +
     '<div style="text-align:center;margin-top:16px">' +
-    '<div class="lbl">YOUR PICK</div>' +
-    '<div style="font-family:\'Black Han Sans\',sans-serif;font-size:30px;color:var(--volt);margin-top:6px">' + tier.txt + '</div>' +
+    '<div class="lbl">지명 결과</div>' +
+    '<div style="font-family:\'Black Han Sans\',sans-serif;font-size:30px;color:var(--accent);margin-top:6px">' + tier.txt + '</div>' +
     '<div class="sh-sub" style="margin-top:8px">' + (tier.rank ? scout : '아쉽게 지명받지 못했습니다.<br>실업팀에서 다시 기회를 노립니다.') + '</div>' +
     '</div>' +
     '<div id="draftbtn" style="margin-top:18px"></div>' +
@@ -1465,14 +1465,14 @@ function bindDraft(ev) {
 /* ----- callup (실업 → V-리그) ----- */
 function callupHTML(off) {
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">V-LEAGUE CALL-UP</div>' +
+    '<div class="evhead"><div class="evkick">V-리그 콜업</div>' +
     '<h2>V-리그 <em>콜업</em></h2>' +
     '<p>실업 무대에서의 활약을 지켜본 구단이 부름을 보냈습니다.</p></div>' +
     '<div class="offer">' +
-    '<div class="oh"><div class="ol"><span class="lg">V-LEAGUE</span>대한민국 · V-리그</div>' +
+    '<div class="oh"><div class="ol"><span class="lg">V-리그</span>대한민국 · V-리그</div>' +
     '<div class="ot">' + esc(off.team.name) + '</div></div>' +
     '<div class="ob">' +
-    '<div class="orow"><span>연봉</span><b style="color:var(--gold)">' + wonText(off.salary) + '</b></div>' +
+    '<div class="orow"><span>연봉</span><b style="color:var(--amber)">' + wonText(off.salary) + '</b></div>' +
     '<div class="orow"><span>리그 수준</span><b>팀 레이팅 ' + off.team.rating + '</b></div>' +
     '<div class="orow"><span>현재 소속</span><b>' + esc(G.team.name) + '</b></div>' +
     '</div></div>' +
@@ -1506,23 +1506,23 @@ function transferHTML(off) {
   const cur = L.sym + (off.salary >= 1e6 ? (off.salary / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(off.salary / 1e3) + 'K');
   const diff = krw - salaryKRW();
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">TRANSFER OFFER</div>' +
+    '<div class="evhead"><div class="evkick">해외 이적 오퍼</div>' +
     '<h2>해외 리그 <em>오퍼</em></h2>' +
     '<p>당신의 활약을 지켜본 구단이 접근했습니다.</p></div>' +
     '<div class="offer">' +
     '<div class="oh"><div class="ol"><span class="lg">' + L.key + '</span>' + L.country + ' · ' + L.name + '</div>' +
     '<div class="ot">' + esc(off.team.name) + '</div></div>' +
     '<div class="ob">' +
-    '<div class="orow"><span>연봉</span><b style="color:var(--gold)">' + cur + '</b></div>' +
-    '<div class="orow"><span>원화 환산</span><b>' + wonText(krw) + ' <span style="color:' + (diff >= 0 ? 'var(--volt)' : 'var(--red)') + ';font-size:12px">(' + (diff >= 0 ? '+' : '') + wonText(Math.abs(diff)).replace('원', '') + ')</span></b></div>' +
+    '<div class="orow"><span>연봉</span><b style="color:var(--amber)">' + cur + '</b></div>' +
+    '<div class="orow"><span>원화 환산</span><b>' + wonText(krw) + ' <span style="color:' + (diff >= 0 ? 'var(--mint)' : 'var(--danger)') + ';font-size:12px">(' + (diff >= 0 ? '+' : '') + wonText(Math.abs(diff)).replace('원', '') + ')</span></b></div>' +
     '<div class="orow"><span>리그 수준</span><b>팀 레이팅 ' + off.team.rating + '</b></div>' +
     '<div class="orow"><span>국제대회</span><b>' + L.cup + '</b></div>' +
     '</div></div>' +
     '<div class="kv" style="margin-top:12px">' +
     '<div class="k"><div class="kk">현재 소속</div><div class="vv" style="font-size:15px">' + esc(G.team.name) + '</div></div>' +
-    '<div class="k"><div class="kk">새 소속</div><div class="vv" style="font-size:15px;color:var(--gold)">' + esc(off.team.name) + '</div></div>' +
+    '<div class="k"><div class="kk">새 소속</div><div class="vv" style="font-size:15px;color:var(--amber)">' + esc(off.team.name) + '</div></div>' +
     '<div class="k"><div class="kk">현재 연봉</div><div class="vv" style="font-size:15px">' + salaryText() + '</div></div>' +
-    '<div class="k"><div class="kk">제안 연봉</div><div class="vv" style="font-size:15px;color:var(--gold)">' + cur + '</div></div>' +
+    '<div class="k"><div class="kk">제안 연봉</div><div class="vv" style="font-size:15px;color:var(--amber)">' + cur + '</div></div>' +
     '</div>' +
     '<div class="hint" style="margin-top:14px"><b>현지 적응</b>이 필요합니다. 낯선 언어와 생활 속에서 멘탈 관리가 중요해집니다.</div>' +
     '<div id="tbtn" style="margin-top:18px"></div>' +
@@ -1560,7 +1560,7 @@ function bindTransfer(ev) {
 /* ----- national team ----- */
 function nationalHTML() {
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">NATIONAL TEAM CALL-UP</div>' +
+    '<div class="evhead"><div class="evkick">국가대표 발탁</div>' +
     '<h2>국가대표 <em>발탁</em></h2>' +
     '<p>태극마크를 달 기회가 찾아왔습니다.<br>국제대회 무대에서 실력을 증명하세요.</p></div>' +
     '<div class="kv">' +
@@ -1634,9 +1634,9 @@ function retireHTML() {
   const titles = G.trophy.cup + G.trophy.league + G.trophy.intl;
   const awards = c.awards.slice(-8).map(a => '<span class="chip gold">' + a.name + '</span>').join('');
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">CAREER SUMMARY</div>' +
+    '<div class="evhead"><div class="evkick">커리어 총결산</div>' +
     '<h2>은퇴 · <em>커리어 총결산</em></h2></div>' +
-    '<div class="bigresult"><div class="grade">' + grade.g + '</div><div class="gl2">CAREER GRADE</div></div>' +
+    '<div class="bigresult"><div class="grade">' + grade.g + '</div><div class="gl2">커리어 등급</div></div>' +
     '<div class="tcard">' +
     '<div class="th"><div class="tname">' + esc(G.name) + '</div>' +
     '<div class="tsub">' + POS[G.pos].code + ' · ' + POS[G.pos].name + ' · ' + (G.hand === 'L' ? '왼손' : '오른손') + '</div>' +
