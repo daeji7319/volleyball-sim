@@ -7033,6 +7033,30 @@ function startIntlNextMatch() {
   if (!o) { finishIntlTournament('', []); return; }
   const stageTxt = intlCompStageText(T);
   const comp = INTL_COMPS[T.key] || INTL_COMPS.VNL;
+  if (sitOutNow()) {
+    const natR = nationalRating(curNat().code, curGender());
+    const pWin = clamp(0.5 + (natR - (Number(o.rating) || 70)) / 160 - 0.04, 0.22, 0.78);
+    const win = Math.random() < pWin;
+    const mySets = win ? 3 : rnd(0, 2);
+    const oppSets = win ? rnd(0, 2) : 3;
+    G.injuryOut = Math.max(0, (G.injuryOut || 0) - 1);
+    G.sitGame = G.injuryOut > 0;
+    G.fatigue = clamp(G.fatigue - 10, 0, 100);
+    const rows = [
+      row('이번 경기', '결장 (출전 불가)', 'down'),
+      row('팀 경기 결과', curNat().flag + ' ' + esc(curNat().name) + ' ' + mySets + ' : ' + oppSets + ' ' + (o.flag ? o.flag + ' ' : '') + esc(o.name), win ? 'up' : 'down')
+    ];
+    recordIntlMatch(win, rows, { mySets: mySets, oppSets: oppSets, satOut: true });
+    save();
+    showResultSheet({
+      title: comp.short + ' · ' + stageTxt + ' (부상 결장)',
+      sub: G.injuryOut > 0
+        ? '이번 경기는 결장입니다. 팀이 대신 치렀고, ' + G.injuryOut + '경기를 더 결장한 뒤 복귀합니다.'
+        : '이번 경기는 결장입니다. 팀이 대신 치렀고, 다음 경기부터 출전할 수 있습니다.',
+      rows: rows.join('')
+    }).then(advanceIntlFlow);
+    return;
+  }
   startMatch('intl', {
     opp: { name: o.name, short: o.name, code: o.code, flag: o.flag, rating: o.rating, players: oppPlayers(6, o.code) },
     title: comp.short + ' · ' + stageTxt,
@@ -7041,14 +7065,19 @@ function startIntlNextMatch() {
   });
 }
 /* 경기 하나를 대회 기록에 넣고 다음 단계로 넘긴다 */
-function recordIntlMatch(win, rows) {
+function recordIntlMatch(win, rows, opts) {
   const T = G.intlTour;
-  G.nationalGames++;
-  if (!G.intlCareer) G.intlCareer = { games: 0, medals: {}, comps: [] };
-  G.intlCareer.games = (G.intlCareer.games || 0) + 1;
+  const satOut = !!(opts && opts.satOut);
+  if (!satOut) {
+    G.nationalGames++;
+    if (!G.intlCareer) G.intlCareer = { games: 0, medals: {}, comps: [] };
+    G.intlCareer.games = (G.intlCareer.games || 0) + 1;
+  }
   if (!T) return;
   const o = intlCurrentOpp(T) || { code: '', name: '' };
-  T.matches.push({ stage: T.phase, code: o.code, name: o.name, my: M.mySets, opp: M.oppSets, w: !!win });
+  const myS = (opts && opts.mySets != null) ? opts.mySets : M.mySets;
+  const oppS = (opts && opts.oppSets != null) ? opts.oppSets : M.oppSets;
+  T.matches.push({ stage: T.phase, code: o.code, name: o.name, my: myS, opp: oppS, w: !!win });
 
   if (T.phase === 'group') {
     const gc = T.matches.filter(m => m.stage === 'group');
