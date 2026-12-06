@@ -91,6 +91,10 @@ input{font-family:inherit}
 .tb-visit b{font-family:'Barlow Condensed','Pretendard',sans-serif;font-size:12px;font-weight:800;color:var(--mint)}
 .tb-visit .tb-all{color:var(--faint);font-weight:600;opacity:.85;margin-left:2px}
 .tb-visit.off b{color:var(--faint)}
+/* 선수 생성 1단계(메인 화면)에서만 후원 계좌·방문자 수를 보여 준다 */
+body:not(.at-create) .tb-donate,
+body:not(.at-create) .tb-visit{display:none}
+body:not(.at-create) .topbar{justify-content:flex-end}
 @media (max-width:374px){
   .topbar{padding-left:12px;padding-right:12px;gap:8px;font-size:10px}
   .tb-donate{font-size:10px;gap:4px}
@@ -212,6 +216,7 @@ input{font-family:inherit}
 .badge.ovs{border-color:rgba(251,191,36,.45);color:var(--amber)}
 .badge.gen{border-color:rgba(148,163,184,.45);color:#cbd5e1}
 .badge.gen.f{border-color:rgba(244,114,182,.5);color:#f9a8d4}
+.badge.nat{border-color:rgba(251,191,36,.4);color:#fde68a;background:rgba(251,191,36,.08)}
 .badge.mil{border-color:rgba(248,113,113,.45);color:#fca5a5}
 .badge.mil.done{border-color:rgba(52,211,153,.45);color:var(--mint)}
 .rv.awaken{color:#fb923c;font-weight:700}
@@ -398,6 +403,23 @@ input{font-family:inherit}
 .segbtn .ss{font-size:12.5px;color:var(--dim);margin-top:4px;line-height:1.45}
 .segbtn.on{border-color:var(--accent);background:rgba(96,165,250,.12)}
 .segbtn.on .ss{color:#bfdbfe}
+
+/* 국기 이모지 — 글자 간격이 큰 곳에서도 깃발이 두 글자로 풀리지 않게 */
+.flag{font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;font-weight:400;letter-spacing:0}
+
+/* 국적 선택 — 생성 1단계 */
+.natgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.natchip{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  padding:10px 4px;border-radius:10px;border:1px solid var(--line);
+  background:var(--panel-inset);color:var(--muted);transition:border-color .18s,background .18s,transform .1s;
+  min-width:0;
+}
+.natchip:active{transform:scale(.97)}
+.natchip .nf{font-size:20px;line-height:1;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;font-weight:400}
+.natchip .nn{font-size:12px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.natchip.on{border-color:var(--accent);background:rgba(96,165,250,.16);color:#dbeafe}
+.natchip.on .nn{color:#bfdbfe}
 
 .hint{
   margin-top:9px;font-size:13px;color:var(--muted);line-height:1.65;padding:11px 12px;
