@@ -1816,8 +1816,8 @@ const GROW_CAP = 100;
 /* 확률형 성장 밴드 — 훈련·경기·시즌 성장에 공통으로 적용된다.
    기본 성장 위에 확률로 대성공·한계 돌파가 터져 체감 성장이 빨라진다. */
 const GROW_TIERS = [
-  { id: 'awaken', label: '한계 돌파', emoji: '🔥', p: 0.04, mult: 2.0, minAdd: 4, cls: 'awaken' },
-  { id: 'great', label: '대성공', emoji: '✨', p: 0.16, mult: 1.5, minAdd: 3, cls: 'gold' },
+  { id: 'awaken', label: '한계 돌파', emoji: '🔥', p: 0.025, mult: 1.7, minAdd: 3, cls: 'awaken' },
+  { id: 'great', label: '대성공', emoji: '✨', p: 0.11, mult: 1.35, minAdd: 2, cls: 'gold' },
   { id: 'normal', label: '', emoji: '', p: 0, mult: 1, minAdd: 0, cls: '' }
 ];
 
@@ -1839,9 +1839,9 @@ function growRoll(luck) {
 function growAdd(baseLo, baseHi, tier, eff, dim) {
   const age = G ? (G.age || 18) : 18;
   if (age >= 38) return 0;
-  const ageMult = age >= 36 ? 0.2 : age >= 33 ? 0.4 : age >= 30 ? 0.7 : 1;
+  const ageMult = age >= 36 ? 0.15 : age >= 33 ? 0.32 : age >= 30 ? 0.6 : 1;
   const ov = G ? overall() : 50;
-  const ovMult = ov >= 93 ? 0.32 : ov >= 87 ? 0.58 : 1;
+  const ovMult = ov >= 92 ? 0.22 : ov >= 86 ? 0.42 : ov >= 80 ? 0.68 : 1;
   let raw = rnd(baseLo, baseHi) * (tier ? tier.mult : 1);
   if (tier && tier.minAdd) raw = Math.max(raw, tier.minAdd);
   const add = Math.round(raw * (eff == null ? 1 : eff) * (dim == null ? 1 : dim) * ageMult * ovMult);
@@ -4069,27 +4069,34 @@ function faOffers() {
     }
   }
 
-  /* 해외: 실력이 차면 해외 구단도 들어온다 */
-  const osLine = foreign ? 64 : (female ? 78 : 79);
-  const perfLine = foreign ? 0.32 : 0.45;
-  const ageLine = foreign ? 37 : 35;
+  /* 해외: 한·일 포함 소수의 최상위 에이스만 더 높은 리그 오퍼를 받는다 */
+  const osLine = foreign ? 78 : (female ? 85 : 86);
+  const perfLine = foreign ? 0.55 : 0.62;
+  const ageLine = foreign ? 34 : 33;
   if (ov >= osLine && perf >= perfLine && age <= ageLine) {
     let order;
     if (!foreign) {
-      /* 이탈리아·튀르키예·폴란드·일본 SV.리그가 모두 해외 오퍼 후보 — 매번 순서를 섞어 일본 구단도 자연스럽게 나온다 */
-      order = (female ? ['JPN', 'ITA', 'TUR'] : ['JPN', 'ITA', 'TUR', 'POL']).slice();
-      for (let i = order.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+      /* SV.리그는 85~86+, 유럽 빅리그(이탈리아·튀르키예·폴란드)는 89+ 초특급만 */
+      order = ['JPN'];
+      if (ov >= 89 && perf >= 0.68) {
+        const euro = (female ? ['ITA', 'TUR'] : ['ITA', 'TUR', 'POL']).slice();
+        for (let i = euro.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = euro[i]; euro[i] = euro[j]; euro[j] = tmp;
+        }
+        order = euro.concat(order);
       }
     } else {
       order = [];
-      if (nat.home) order.push(nat.home);
-      ['JPN', 'ITA', 'TUR', 'POL'].forEach(k => { if (order.indexOf(k) < 0) order.push(k); });
+      if (nat.home && ov >= 78) order.push(nat.home);
+      if (ov >= 87 && perf >= 0.62) {
+        (female ? ['ITA', 'TUR', 'JPN'] : ['ITA', 'TUR', 'POL', 'JPN']).forEach(k => { if (order.indexOf(k) < 0) order.push(k); });
+      } else if (G.team.leagueKey !== 'JPN' && ov >= 80) {
+        order.push('JPN');
+      }
       order = order.filter(k => k !== G.team.leagueKey);   // 현재 리그는 잔류 카드로
-      if (!order.length) order = ['JPN'];
     }
-    const cnt = foreign ? (ov >= 78 && perf >= 0.5 ? 2 : 1) : ((ov >= osLine + 5 && perf >= 0.55) ? 2 : 1);
+    const cnt = foreign ? (ov >= 89 && perf >= 0.68 ? 2 : 1) : ((ov >= 90 && perf >= 0.72) ? 2 : 1);
     for (let i = 0; i < cnt; i++) {
       const L = LEAGUES[order[i]];
       if (!L) break;
@@ -4591,13 +4598,13 @@ function maybeTransfer(perf) {
   const mvp = G.career.awards.filter(a => a.name === 'MVP').length;
   let eligible = false;
   if (curNat().code !== 'KR') {
-    eligible = ov >= 74 && G.proYear >= 2 && perf >= 0.45;
+    eligible = ov >= 86 && G.proYear >= 2 && perf >= 0.60;
   } else if (!isOverseas()) {
-    eligible = ov >= 78 && G.proYear >= 2 && (G.popularity >= 45 || mvp >= 1 || G.national || perf >= 0.6);
+    eligible = ov >= 86 && G.proYear >= 3 && perf >= 0.64 && (mvp >= 1 || G.national);
   } else {
-    eligible = ov >= 82 && perf >= 0.5;
+    eligible = ov >= 89 && perf >= 0.64;
   }
-  if (eligible && Math.random() < 0.88) {
+  if (eligible && Math.random() < 0.36) {
     pushPending({ type: 'transfer', data: makeOffer() });
   }
 }
@@ -4609,21 +4616,26 @@ function makeOffer() {
   const foreign = curNat().code !== 'KR';
   if (!isOverseas()) {
     if (foreign) {
-      const pool = ['JPN', 'ITA', 'TUR', 'POL'].filter(k => k !== G.team.leagueKey);
-      key = pick(pool) || 'JPN';
+      const pool = ['JPN'];
+      if (ov >= 88 && !female) pool.push('POL');
+      if (ov >= 89) pool.push('TUR');
+      if (ov >= 90) pool.push('ITA');
+      key = pick(pool.filter(k => k !== G.team.leagueKey)) || 'JPN';
     } else {
       const pool = [];
-      if (ov >= 78) pool.push('JPN', 'JPN');
-      if (ov >= 82 && !female) pool.push('POL');
-      if (ov >= 83) pool.push('TUR');
-      if (ov >= 86) pool.push('ITA');
+      if (ov >= 85) pool.push('JPN', 'JPN');
+      if (ov >= 89 && !female) pool.push('POL');
+      if (ov >= 89) pool.push('TUR');
+      if (ov >= 91) pool.push('ITA');
       key = pool.length ? pick(pool) : 'JPN';
     }
   } else {
     if (foreign) {
       const order = [];
       if (curNat().home) order.push(curNat().home);
-      ['JPN', 'ITA', 'TUR', 'POL'].forEach(k => { if (order.indexOf(k) < 0) order.push(k); });
+      if (ov >= 88) {
+        (female ? ['ITA', 'TUR', 'JPN'] : ['ITA', 'TUR', 'POL', 'JPN']).forEach(k => { if (order.indexOf(k) < 0) order.push(k); });
+      }
       const pool = order.filter(k => k !== G.team.leagueKey);
       key = pool.length ? pick(pool) : 'JPN';
     } else {
