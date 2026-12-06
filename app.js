@@ -3898,8 +3898,8 @@ function endOfYear() {
       }
       const milPending = G.pending.some(p => p.type === 'military');
 
-      // KOVO FA — 고졸 6시즌 / 대졸 5시즌, 이후에는 3시즌마다 자격
-      if (!milPending && !isSemi() && G.proYear >= (G.nextFA || 7)) {
+      // KOVO FA — 고졸 6시즌 / 대졸 5시즌, 이후에는 3시즌마다 자격 (V-리그 외국인·아시아쿼터는 매년 1년 계약 만료)
+      if (!milPending && !isSemi() && (G.proYear >= (G.nextFA || 7) || (curNat().code !== 'KR' && G.team.leagueKey === 'KR' && G.contractYears <= 0))) {
         summary.fa = true;
         pushPending({ type: 'fa', data: faOffers() });
       } else if (!milPending) {
@@ -4063,7 +4063,7 @@ function faOffers() {
         const k = clamp((ov - 64) / 28, 0, 1);
         out.push({
           kind: 'pro', team: t, leagueLabel: krForeignLabel(), country: '대한민국', leagueKey: 'KR', cur: 'KRW',
-          salary: Math.round((120000000 + 230000000 * k) / 1000000) * 1000000, years: faYears(age, 0)
+          salary: Math.round((120000000 + 230000000 * k) / 1000000) * 1000000, years: 1
         });
       }
     }
@@ -4116,7 +4116,7 @@ function faOffers() {
       salary: (G.cur && G.cur !== 'KRW')
         ? Math.max(100000, Math.round((G.salary || 300000) * (0.95 + perf * 0.3) / 1000) * 1000)
         : Math.max(16000000, Math.round((G.salary || 20000000) * (0.95 + perf * 0.3) / 1000000) * 1000000),
-      years: faYears(age, 0)
+      years: (foreign && G.team.leagueKey === 'KR') ? 1 : faYears(age, 0)
     })
     : null;
 
@@ -4187,7 +4187,7 @@ function bindFA(ev) {
     G.salary = o.salary;
     G.cur = o.cur || 'KRW';
     G.contractYears = o.years;
-    G.nextFA = G.proYear + 3;
+    G.nextFA = (o.leagueKey === 'KR' && curNat().code !== 'KR') ? G.proYear + 1 : G.proYear + 3;
     if (o.kind === 'ovs') G.adapt = isHomeLeague(o.leagueKey) ? 100 : 30;
     else G.adapt = Math.max(G.adapt || 0, 80);
     G.pending.shift();
@@ -7567,8 +7567,8 @@ function bindVeteranOffer(ev) {
     G.salary = o.salary;
     G.cur = o.cur || 'KRW';
     G.adapt = o.adapt != null ? o.adapt : 100;
-    G.contractYears = o.kind === 'pro' ? rnd(1, 2) : 1;
-    G.nextFA = G.proYear + 3;
+    G.contractYears = (o.kind === 'pro' && curNat().code === 'KR') ? rnd(1, 2) : 1;
+    G.nextFA = (o.teamObj && o.teamObj.leagueKey === 'KR' && curNat().code !== 'KR') ? G.proYear + 1 : G.proYear + 3;
     G.proYear++;
     G.age++;
     G.pending.shift();
