@@ -515,6 +515,8 @@ body:not(.at-create) .topbar{justify-content:flex-end}
 .server{width:5px;height:5px;border-radius:50%;background:var(--accent);display:inline-block;flex:0 0 auto}
 
 .setline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:0 2px}
+.setline .sl-l{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setline .sl-r{flex:0 0 auto;white-space:nowrap}
 .setline .sl-l{font-size:12.5px;color:var(--muted);font-weight:600}
 .setline .sl-r{font-size:12.5px;color:var(--dim);white-space:nowrap}
 .setline .pulse{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--danger);margin-right:6px;animation:blink 1.6s steps(1) infinite;vertical-align:1px}
