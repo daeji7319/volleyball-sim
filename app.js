@@ -144,6 +144,8 @@ const I18N_EN = {
   '결장': 'OUT',
   '치료 · 재활': 'Treatment · Rehab',
   '⏩ 포스트시즌 스킵': '⏩ Skip the postseason',
+  '⏩ 대회 자동 스킵': '⏩ Skip international matches',
+  '⏩ 남은 대회 스킵': '⏩ Skip remaining matches',
   '부상 결장 중 · 팀이 대신 치릅니다': 'Injured · the team plays without you',
   '부상 결장 · 이번 경기 출전 불가': 'Injured · cannot play this match',
   '포스트시즌 스킵': 'Skip the postseason',
@@ -7297,10 +7299,54 @@ function intlResumeHTML() {
     '<p>진행 중인 국가대표 일정이 있습니다. 이어서 경기를 치릅니다.</p></div>' +
     '<div id="intlbtn" style="margin-top:18px"></div></div>';
 }
+function skipIntlAll() {
+  const runOneTour = () => {
+    const T = G.intlTour;
+    if (!T) return;
+    while (!T.done) {
+      const o = intlCurrentOpp(T);
+      if (!o) { finishIntlTournament('', []); break; }
+      const satOut = sitOutNow();
+      const natR = nationalRating(curNat().code, curGender());
+      const myR = satOut ? natR : (overall() * 0.62 + natR * 0.38);
+      const pWin = clamp(0.5 + (myR - (Number(o.rating) || 70)) / 150 - 0.015 - (satOut ? 0.04 : 0), 0.22, 0.78);
+      const win = Math.random() < pWin;
+      const mySets = win ? 3 : rnd(0, 2);
+      const oppSets = win ? rnd(0, 2) : 3;
+      if (satOut) {
+        G.injuryOut = Math.max(0, (G.injuryOut || 0) - 1);
+        G.sitGame = G.injuryOut > 0;
+        G.fatigue = clamp(G.fatigue - 10, 0, 100);
+      } else {
+        G.fatigue = clamp(G.fatigue + rnd(8, 13), 0, 100);
+        G.injuryRisk = clamp(G.injuryRisk + rnd(3, 7), 0, 100);
+      }
+      const rows = [];
+      recordIntlMatch(win, rows, { mySets: mySets, oppSets: oppSets, satOut: satOut });
+    }
+    const summary = {
+      key: T.key, name: T.name, year: T.year, placement: T.placement, medal: T.medal,
+      matches: T.matches.slice(),
+      wins: T.matches.filter(m => m.w).length, losses: T.matches.filter(m => !m.w).length
+    };
+    G.intlTour = null;
+    pushPending({ type: 'intlResult', data: { summary: summary } });
+  };
+  if (G.intlTour && !G.intlTour.done) runOneTour();
+  while (G.intlQueue && G.intlQueue.length) {
+    const key = G.intlQueue.shift();
+    G.intlTour = newIntlTournament(key, G.intlYear || seasonYear());
+    runOneTour();
+  }
+  save();
+  UI.screen = 'hub';
+  render();
+}
+
 function bindIntlResume(ev) {
   const holder = $('#intlbtn');
   if (!holder) return;
-  holder.innerHTML = '<button class="btn" id="intlgo">이어서 경기</button>';
+  holder.innerHTML = '<button class="btn" id="intlgo">이어서 경기</button><button class="btn ghost" id="intlskip">⏩ 남은 대회 스킵</button>';
   $('#intlgo').onclick = () => {
     G.pending.shift();
     save();
@@ -7308,13 +7354,17 @@ function bindIntlResume(ev) {
     render();
     setTimeout(() => { if (G.intlTour && !G.intlTour.done) startIntlNextMatch(); else advanceIntlFlow(); }, 260);
   };
+  $('#intlskip').onclick = () => {
+    G.pending.shift();
+    skipIntlAll();
+  };
 }
 
 function bindNational(ev) {
   const data = (ev && ev.data) || {};
   const holder = $('#nbtn');
   if (!holder) return;
-  holder.innerHTML = '<button class="btn" id="join">대표팀 합류</button><button class="btn ghost" id="pass">이번엔 사양</button>';
+  holder.innerHTML = '<button class="btn" id="join">대표팀 합류</button><button class="btn ghost" id="joinskip">⏩ 대회 자동 스킵</button><button class="btn ghost" id="pass">이번엔 사양</button>';
   $('#join').onclick = () => {
     const year = data.year || seasonYear();
     const comps = (data.comps && data.comps.length) ? data.comps.slice() : intlCompsForYear(year, curNat().code);
@@ -7328,6 +7378,17 @@ function bindNational(ev) {
     UI.screen = 'hub';
     render();
     setTimeout(() => startNextIntlComp(), 280);
+  };
+  $('#joinskip').onclick = () => {
+    const year = data.year || seasonYear();
+    const comps = (data.comps && data.comps.length) ? data.comps.slice() : intlCompsForYear(year, curNat().code);
+    G.national = true;
+    G.pending.shift();
+    G.intlYear = year;
+    G.intlQueue = comps;
+    if (!G.intlCareer) G.intlCareer = { games: 0, medals: {}, comps: [] };
+    if (!G.intlTour) G.intlTour = null;
+    skipIntlAll();
   };
   $('#pass').onclick = () => {
     G.pending.shift();
