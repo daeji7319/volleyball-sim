@@ -121,6 +121,20 @@ const I18N_EN = {
   '리그전 자동 진행': 'Simulate the league',
   '정규리그 자동 진행': 'Simulate the regular season',
   '트레이드 요청': 'Trade request',
+  '자산 상점': 'Asset Shop',
+  '보유 중': 'Owned',
+  '구매 완료': 'Purchased',
+  '자산이 부족합니다': 'Not enough funds',
+  '카본 배구화': 'Carbon Court Shoes',
+  '프로 보호대 세트': 'Pro Knee & Elbow Pads',
+  '개인 피지컬 코치': 'Personal Physical Coach',
+  '전담 전력분석 코치': 'Dedicated Video Analyst',
+  '스포츠 세단': 'Sports Sedan',
+  '한강뷰 아파트': 'Han River Apartment',
+  '펜트하우스': 'Penthouse',
+  '모교 배구부 발전기금': 'Alma Mater Donation',
+  '단독 팬미팅 개최': 'Solo Fan Meeting',
+  '유소년 배구 캠프': 'Youth Volleyball Camp',
   '타 구단과 이적 협상 · 1회': 'Negotiate with another club · once',
   '이번 시즌 요청 완료': 'Already requested this season',
   '이번 시즌 훈련 완료': 'Training done this season',
@@ -1780,13 +1794,13 @@ const POS = {
   S: {
     code: 'S', name: '세터', tag: '경기 조율', note: '모든 공격의 시작점, 팀의 두뇌',
     base: { spike: 25, serve: 43, receive: 33, block: 28, stamina: 38, mental: 49 },
-    w: { spike: .06, serve: .20, receive: .16, block: .08, stamina: .14, mental: .36 },
+    w: { spike: 0, serve: .22, receive: .16, block: .10, stamina: .14, mental: .38 },
     keys: ['mental', 'serve']
   },
   L: {
     code: 'L', name: '리베로', tag: '수비 전문', note: '바닥을 지키는 마지막 방패',
     base: { spike: 18, serve: 27, receive: 52, block: 16, stamina: 47, mental: 43 },
-    w: { spike: .04, serve: .08, receive: .48, block: .04, stamina: .20, mental: .16 },
+    w: { spike: 0, serve: 0, receive: .58, block: 0, stamina: .22, mental: .20 },
     keys: ['receive', 'stamina']
   }
 };
@@ -3406,6 +3420,7 @@ function load() {
     if (g.number !== savedNo || g.jersey !== savedNo) { g.number = savedNo; g.jersey = savedNo; }
     // 부상 결장으로 묶여 있으면 이번 경기도 결장으로 본다
     if (g.sitGame == null) g.sitGame = (g.injuryOut || 0) > 0;
+    if (!Array.isArray(g.owned)) g.owned = [];
     // older saves: replace the old fictional school with a real one, fill new fields
     if (g.colYear == null) g.colYear = 0;
     if (g.proStartYear == null) g.proStartYear = 0;
@@ -3555,7 +3570,7 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
     draft: null, pending: [], transferYear: 0,
     clutchStat: { n: 0, w: 0 },
     bestSeason: 0,
-    retireNote: '', lastPerf: 0, lastSeason: null, aging: null
+    retireNote: '', lastPerf: 0, lastSeason: null, aging: null, owned: []
   };
 }
 
@@ -4034,14 +4049,14 @@ function faOffers() {
   }
 
   /* 해외: 실력이 차면 해외 구단도 들어온다 */
-  const osLine = foreign ? 64 : (female ? 80 : 82);
-  const perfLine = foreign ? 0.32 : 0.5;
+  const osLine = foreign ? 64 : (female ? 78 : 79);
+  const perfLine = foreign ? 0.32 : 0.45;
   const ageLine = foreign ? 37 : 35;
   if (ov >= osLine && perf >= perfLine && age <= ageLine) {
     let order;
     if (!foreign) {
       /* 이탈리아·튀르키예·폴란드·일본 SV.리그가 모두 해외 오퍼 후보 — 매번 순서를 섞어 일본 구단도 자연스럽게 나온다 */
-      order = (female ? ['ITA', 'TUR', 'JPN'] : ['ITA', 'TUR', 'POL', 'JPN']).slice();
+      order = (female ? ['JPN', 'ITA', 'TUR'] : ['JPN', 'ITA', 'TUR', 'POL']).slice();
       for (let i = order.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
@@ -4053,7 +4068,7 @@ function faOffers() {
       order = order.filter(k => k !== G.team.leagueKey);   // 현재 리그는 잔류 카드로
       if (!order.length) order = ['JPN'];
     }
-    const cnt = foreign ? (ov >= 80 && perf >= 0.55 ? 2 : 1) : ((ov >= osLine + 7 && perf >= 0.62) ? 2 : 1);
+    const cnt = foreign ? (ov >= 78 && perf >= 0.5 ? 2 : 1) : ((ov >= osLine + 5 && perf >= 0.55) ? 2 : 1);
     for (let i = 0; i < cnt; i++) {
       const L = LEAGUES[order[i]];
       if (!L) break;
@@ -4555,13 +4570,13 @@ function maybeTransfer(perf) {
   const mvp = G.career.awards.filter(a => a.name === 'MVP').length;
   let eligible = false;
   if (curNat().code !== 'KR') {
-    eligible = ov >= 76 && G.proYear >= 2 && perf >= 0.5;
+    eligible = ov >= 74 && G.proYear >= 2 && perf >= 0.45;
   } else if (!isOverseas()) {
-    eligible = ov >= 81 && G.proYear >= 3 && G.popularity >= 55 && (mvp >= 1 || G.national || perf >= 0.7);
+    eligible = ov >= 78 && G.proYear >= 2 && (G.popularity >= 45 || mvp >= 1 || G.national || perf >= 0.6);
   } else {
-    eligible = ov >= 84 && perf >= 0.55;
+    eligible = ov >= 82 && perf >= 0.5;
   }
-  if (eligible && Math.random() < 0.85) {
+  if (eligible && Math.random() < 0.88) {
     pushPending({ type: 'transfer', data: makeOffer() });
   }
 }
@@ -4573,24 +4588,26 @@ function makeOffer() {
   const foreign = curNat().code !== 'KR';
   if (!isOverseas()) {
     if (foreign) {
-      key = ['JPN', 'ITA', 'TUR', 'POL'].filter(k => k !== G.team.leagueKey)[0] || 'JPN';
+      const pool = ['JPN', 'ITA', 'TUR', 'POL'].filter(k => k !== G.team.leagueKey);
+      key = pick(pool) || 'JPN';
     } else {
-      key = female
-        ? (ov >= 87 ? 'ITA' : ov >= 83 ? 'TUR' : 'JPN')
-        : (ov >= 87 ? 'ITA' : ov >= 84 ? 'TUR' : ov >= 82 ? 'POL' : 'JPN');
+      const pool = [];
+      if (ov >= 78) pool.push('JPN', 'JPN');
+      if (ov >= 82 && !female) pool.push('POL');
+      if (ov >= 83) pool.push('TUR');
+      if (ov >= 86) pool.push('ITA');
+      key = pool.length ? pick(pool) : 'JPN';
     }
   } else {
     if (foreign) {
       const order = [];
       if (curNat().home) order.push(curNat().home);
       ['JPN', 'ITA', 'TUR', 'POL'].forEach(k => { if (order.indexOf(k) < 0) order.push(k); });
-      key = order.filter(k => k !== G.team.leagueKey)[0] || 'JPN';
+      const pool = order.filter(k => k !== G.team.leagueKey);
+      key = pool.length ? pick(pool) : 'JPN';
     } else {
-      const order = female ? ['ITA', 'TUR', 'JPN'] : ['ITA', 'TUR', 'POL', 'JPN'];
-      const cur = G.team.leagueKey;
-      const idx = order.indexOf(cur);
-      key = order[Math.max(0, idx - 1)] || 'ITA';
-      if (key === cur) key = 'ITA';
+      const order = (female ? ['ITA', 'TUR', 'JPN'] : ['ITA', 'TUR', 'POL', 'JPN']).filter(k => k !== G.team.leagueKey);
+      key = order.length ? pick(order) : 'ITA';
     }
   }
   const L = LEAGUES[key];
@@ -4977,6 +4994,10 @@ function hubHTML() {
     actHTML += '<button class="act" data-act="trade"' + ((prep.trade || 0) >= pmax.trade ? ' disabled' : '') + '>' + icon('trend') +
       '<div class="at">트레이드 요청</div><div class="as">' + ((prep.trade || 0) >= pmax.trade ? '이번 시즌 요청 완료' : '타 구단과 이적 협상 · 1회') + '</div></button>';
   }
+  if (G.stage === 'pro' || G.assets > 0) {
+    actHTML += '<button class="act" data-act="shop">' + icon('trophy') +
+      '<div class="at">자산 상점</div><div class="as">장비·코치·집·기부 · 보유 ' + wonText(G.assets) + '</div></button>';
+  }
 
   const stripCells =
     '<div class="cell' + (ovs ? ' gold' : '') + '"><div class="cv">' + salaryText() + '</div><div class="cs">연봉' + (ovs && G.salary ? ' · 약 ' + wonText(salaryKRW()) : '') + (G.stage === 'pro' && G.contractYears > 0 ? ' · ' + G.contractYears + '년 남음' : (G.stage === 'pro' && !isSemi() ? ' · FA 임박' : '')) + '</div></div>' +
@@ -5233,6 +5254,7 @@ function onAction(act) {
   else if (act === 'seasonend') endSeasonNow();
   else if (act === 'treat') doTreat();
   else if (act === 'trade') doTradeRequest();
+  else if (act === 'shop') openShop();
   else if (act === 'leagueview') { UI.screen = 'league'; render(); }
 }
 
@@ -5656,6 +5678,75 @@ function doTreat() {
       : '이번 경기는 결장입니다. 팀이 대신 치렀고, 다음 경기부터 출전할 수 있습니다.',
     rows: rows
   }).then(finishAction);
+}
+
+/* ----------------------------- 자산 상점 ----------------------------- */
+const SHOP_ITEMS = [
+  { id: 'shoes', cat: '장비 · 코치', name: '카본 배구화', cost: 3000000, once: true, desc: '체력 +2 · 팬 인기도 +2',
+    apply: () => { G.stats.stamina = clamp(G.stats.stamina + 2, 1, GROW_CAP); G.popularity = clamp(G.popularity + 2, 0, 100); } },
+  { id: 'guard', cat: '장비 · 코치', name: '프로 보호대 세트', cost: 5000000, once: true, desc: '리시브 +2 · 부상 위험 −10',
+    apply: () => { G.stats.receive = clamp(G.stats.receive + 2, 1, GROW_CAP); G.injuryRisk = clamp(G.injuryRisk - 10, 0, 100); } },
+  { id: 'trainer', cat: '장비 · 코치', name: '개인 피지컬 코치', cost: 25000000, once: true, desc: '체력 +3 · 멘탈 +2 · 피로 −15',
+    apply: () => { G.stats.stamina = clamp(G.stats.stamina + 3, 1, GROW_CAP); G.stats.mental = clamp(G.stats.mental + 2, 1, GROW_CAP); G.fatigue = clamp(G.fatigue - 15, 0, 100); } },
+  { id: 'video', cat: '장비 · 코치', name: '전담 전력분석 코치', cost: 40000000, once: true, desc: '주 포지션 핵심 스탯 +3 · 멘탈 +3',
+    apply: () => { const k = POS[G.pos].keys[0]; G.stats[k] = clamp(G.stats[k] + 3, 1, GROW_CAP); G.stats.mental = clamp(G.stats.mental + 3, 1, GROW_CAP); } },
+  { id: 'car', cat: '집 · 차 · 자산', name: '스포츠 세단', cost: 60000000, once: true, desc: '팬 인기도 +6 · 멘탈 +2',
+    apply: () => { G.popularity = clamp(G.popularity + 6, 0, 100); G.stats.mental = clamp(G.stats.mental + 2, 1, GROW_CAP); } },
+  { id: 'apt', cat: '집 · 차 · 자산', name: '한강뷰 아파트', cost: 800000000, once: true, desc: '팬 인기도 +14 · 멘탈 +4 · 체력 +2',
+    apply: () => { G.popularity = clamp(G.popularity + 14, 0, 100); G.stats.mental = clamp(G.stats.mental + 4, 1, GROW_CAP); G.stats.stamina = clamp(G.stats.stamina + 2, 1, GROW_CAP); } },
+  { id: 'pent', cat: '집 · 차 · 자산', name: '펜트하우스', cost: 2500000000, once: true, desc: '팬 인기도 +25 · 멘탈 +6',
+    apply: () => { G.popularity = clamp(G.popularity + 25, 0, 100); G.stats.mental = clamp(G.stats.mental + 6, 1, GROW_CAP); } },
+  { id: 'donate_school', cat: '기부 · 팬미팅', name: '모교 배구부 발전기금', cost: 10000000, once: false, desc: '팬 인기도 +8 · 멘탈 +3',
+    apply: () => { G.popularity = clamp(G.popularity + 8, 0, 100); G.stats.mental = clamp(G.stats.mental + 3, 1, GROW_CAP); } },
+  { id: 'fan_meet', cat: '기부 · 팬미팅', name: '단독 팬미팅 개최', cost: 15000000, once: false, desc: '팬 인기도 +12',
+    apply: () => { G.popularity = clamp(G.popularity + 12, 0, 100); } },
+  { id: 'youth_camp', cat: '기부 · 팬미팅', name: '유소년 배구 캠프', cost: 30000000, once: false, desc: '팬 인기도 +18 · 멘탈 +4',
+    apply: () => { G.popularity = clamp(G.popularity + 18, 0, 100); G.stats.mental = clamp(G.stats.mental + 4, 1, GROW_CAP); } }
+];
+
+function openShop() {
+  if (!G.owned) G.owned = [];
+  const el = document.createElement('div');
+  el.className = 'sheet-wrap';
+  const renderList = () => {
+    const body = SHOP_ITEMS.map(it => {
+      const owned = it.once && G.owned.indexOf(it.id) >= 0;
+      const afford = G.assets >= it.cost;
+      const dis = owned || !afford;
+      const badge = owned ? '보유 중' : wonText(it.cost);
+      return '<button class="choice-btn" data-shop="' + it.id + '"' + (dis ? ' disabled' : '') + '>' +
+        '<div><b>' + esc(it.name) + '</b><div class="cs">' + esc(it.cat) + ' · ' + esc(it.desc) + '</div></div>' +
+        '<span style="font-weight:800;color:' + (owned ? 'var(--mint)' : afford ? 'var(--accent)' : 'var(--faint)') + '">' + badge + '</span></button>';
+    }).join('');
+    el.innerHTML =
+      '<div class="sheet">' +
+      '<div class="sh-handle"></div>' +
+      '<h3>자산 상점</h3>' +
+      '<p>보유 자산: <b>' + wonText(G.assets) + '</b> · 장비, 코치, 부동산, 기부로 커리어를 키우세요.</p>' +
+      '<div class="choices" style="max-height:56vh;overflow-y:auto">' + body + '</div>' +
+      '<button class="sh-close" id="sh-c">닫기</button>' +
+      '</div>';
+    el.querySelectorAll('[data-shop]').forEach(b => {
+      b.onclick = () => {
+        const it = SHOP_ITEMS.find(x => x.id === b.dataset.shop);
+        if (!it) return;
+        if (it.once && G.owned.indexOf(it.id) >= 0) return;
+        if (G.assets < it.cost) { toast('자산이 부족합니다'); return; }
+        G.assets -= it.cost;
+        it.apply();
+        if (it.once) G.owned.push(it.id);
+        G.career.peak = Math.max(G.career.peak || 0, overall());
+        save();
+        toast(it.name + ' · 구매 완료');
+        renderList();
+        render();
+      };
+    });
+    el.querySelector('#sh-c').onclick = () => { el.remove(); render(); };
+  };
+  el.onclick = e => { if (e.target === el) { el.remove(); render(); } };
+  document.body.appendChild(el);
+  renderList();
 }
 
 /* 결장한 경기의 팀 결과 — 포스트시즌 진행 중이면 선수 없이 시뮬레이션한다 */
