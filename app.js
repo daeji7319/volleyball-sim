@@ -1022,9 +1022,14 @@ const GIVEN = ['도현', '재원', '민재', '성훈', '준영', '현우', '태�
 const GIVEN_F = ['하늘', '서연', '지원', '민지', '채원', '수아', '다인', '유나', '예린', '소희', '도연', '가은', '하윤', '지아', '은서', '나연'];
 const FOREIGN = ['마르코', '루카', '안드레', '파비오', '다비드', '요나스', '미겔', '토마스', '세르히오', '니콜라', '알렉스', '레안드로', '나가이', '사토', '다나카', '하야시'];
 const FOREIGN_F = ['카밀라', '이사벨라', '모니카', '소피아', '율리아', '안나', '파울라', '비토리아', '레이첼', '하루카', '미나코', '사키', '에마', '라우라', '마르타', '제니'];
+/* 일본 무대 선수 이름 — 일본 국적 선수의 경기·드래프트에 쓴다 */
+const JP_SURNAME = ['사토', '스즈키', '다카하시', '다나카', '이토', '와타나베', '야마모토', '나카무라', '고바야시', '가토'];
+const JP_GIVEN = ['렌', '하루토', '유키', '소타', '카이토', '리쿠', '미나토', '아사히', '다이치', '쇼타'];
+const JP_GIVEN_F = ['유이', '아오이', '히나타', '미오', '사쿠라', '리코', '하루카', '유나', '아카리', '모모'];
 /* 성별에 맞는 이름을 고른다 */
 function givenName() { return pick(curGender() === 'F' ? GIVEN_F : GIVEN); }
 function foreignName() { return pick(curGender() === 'F' ? FOREIGN_F : FOREIGN); }
+function jpName() { return pick(JP_SURNAME) + ' ' + pick(curGender() === 'F' ? JP_GIVEN_F : JP_GIVEN); }
 
 /* ------------------------------- tactics ---------------------------------- */
 const TACTICS = {
@@ -3206,8 +3211,11 @@ function matchKind() {
 function oppPlayers(n, foreign) {
   const arr = [];
   const isForeign = foreign != null ? foreign : (isOverseas() || (M && M.kind === 'intl'));
+  const nat = curNat().code;
   for (let i = 0; i < n; i++) {
-    arr.push(isForeign ? foreignName() : pick(SURNAME) + givenName());
+    if (nat === 'JP') arr.push(jpName());
+    else if (isForeign || nat !== 'KR') arr.push(foreignName());
+    else arr.push(pick(SURNAME) + givenName());
   }
   return arr;
 }
@@ -4056,7 +4064,7 @@ function draftHTML(ev) {
   const dr = draftResult(ev);
   const board = [];
   const names = [];
-  for (let i = 0; i < 5; i++) names.push(pick(SURNAME) + givenName());
+  for (let i = 0; i < 5; i++) names.push(curNat().code === 'JP' ? jpName() : (curNat().code === 'KR' ? pick(SURNAME) + givenName() : foreignName()));
   for (let no = 1; no <= 5; no++) {
     const isMe = dr.rank === no;
     const p = dr.picks[no - 1];
