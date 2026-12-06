@@ -321,7 +321,7 @@ const LEAGUES = {
     ]
   },
   POL: {
-    key: 'POL', name: '플루스리가', country: '폴란드', cur: 'EUR', sym: '€', rate: 1450, flag: '🇵🇱',
+    key: 'POL', name: '플루스리가', nameF: '타우론 리가', country: '폴란드', cur: 'EUR', sym: '€', rate: 1450, flag: '🇵🇱',
     cup: 'CEV 챔피언스리그', sal: [300000, 850000],
     teams: [
       { name: '바르샤바 레기아', short: '바르샤바', rating: 83 },
@@ -332,6 +332,16 @@ const LEAGUES = {
       { name: '켕지에진 발리', short: '켕지에진', rating: 76 },
       { name: '루빈 발리', short: '루빈', rating: 75 },
       { name: '올슈틴 발리', short: '올슈틴', rating: 74 }
+    ],
+    teamsF: [
+      { name: '디벨로프레스 리소프', short: '리소프', rating: 83 },
+      { name: '케미크 폴리체', short: '폴리체', rating: 81 },
+      { name: 'ŁKS 우치', short: '우치', rating: 80 },
+      { name: 'BKS 비엘스코비아와', short: '비엘스코', rating: 78 },
+      { name: '에네르가 MKS 포즈난', short: '포즈난', rating: 77 },
+      { name: '볼리 브로츠와프', short: '브로츠와프', rating: 76 },
+      { name: '스탈 미엘레츠', short: '미엘레츠', rating: 74 },
+      { name: 'E.Leclerc 라돔', short: '라돔', rating: 73 }
     ]
   }
 };
@@ -480,7 +490,7 @@ const NAT_YOUTH = {
   KR: { hs: HS_TEAMS, hsF: HS_TEAMS_F, college: COLLEGE_TEAMS, collegeF: COLLEGE_TEAMS_F },
   JP: { hs: HS_TEAMS_JP, hsF: HS_TEAMS_JP_F, college: COLLEGE_TEAMS_JP, collegeF: COLLEGE_TEAMS_JP_F },
   IT: { hs: academyPool(LEAGUES.ITA.teams, '프리마베라', '이탈리아'), hsF: academyPool(LEAGUES.ITA.teamsF, '프리마베라', '이탈리아') },
-  PL: { hs: academyPool(LEAGUES.POL.teams, '유스', '폴란드'), hsF: academyPool(LEAGUES.POL.teams, '유스', '폴란드') },
+  PL: { hs: academyPool(LEAGUES.POL.teams, '유스', '폴란드'), hsF: academyPool(LEAGUES.POL.teamsF, '유스', '폴란드') },
   TR: { hs: academyPool(LEAGUES.TUR.teams, '유스', '튀르키예'), hsF: academyPool(LEAGUES.TUR.teamsF, '유스', '튀르키예') },
   US: { hs: NCAA_TEAMS, hsF: NCAA_TEAMS },
   BR: { hs: YOUTH_TEAMS_BR, hsF: YOUTH_TEAMS_BR }
