@@ -168,6 +168,11 @@ input{font-family:inherit}
 .badge.pos{background:#2f6bb3;color:#eff6ff;border-color:rgba(147,197,253,.4);font-weight:700}
 .badge.hand{border-color:rgba(56,189,248,.45);color:#7dd3fc}
 .badge.ovs{border-color:rgba(251,191,36,.45);color:var(--amber)}
+.badge.gen{border-color:rgba(148,163,184,.45);color:#cbd5e1}
+.badge.gen.f{border-color:rgba(244,114,182,.5);color:#f9a8d4}
+.badge.mil{border-color:rgba(248,113,113,.45);color:#fca5a5}
+.badge.mil.done{border-color:rgba(52,211,153,.45);color:var(--mint)}
+.rv.awaken{color:#fb923c;font-weight:700}
 .teamline{
   margin-top:9px;font-size:13.5px;color:var(--muted);display:flex;align-items:center;gap:6px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -357,6 +362,21 @@ input{font-family:inherit}
   border-left:3px solid rgba(96,165,250,.55);background:rgba(96,165,250,.06);border-radius:0 8px 8px 0;
 }
 .hint b{color:var(--ink);font-weight:700}
+
+/* create wizard steps */
+.steps{display:flex;align-items:center;gap:8px;margin:18px 0 4px}
+.steps .stp{
+  display:grid;place-items:center;width:24px;height:24px;border-radius:50%;
+  font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;
+  color:var(--dim);border:1px solid var(--line);background:var(--panel-inset);
+}
+.steps .stp.on{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
+.steps i{flex:0 0 26px;height:2px;background:var(--line);border-radius:2px}
+.steps .stp-lbl{font-size:12.5px;color:var(--dim);font-weight:600;margin-left:2px}
+
+/* high school picker (create step 2) */
+.teamrow.on{border-color:var(--accent);background:linear-gradient(180deg,rgba(96,165,250,.18),rgba(96,165,250,.04)),#1b283c}
+.teamrow.on .tname{color:#dbeafe}
 
 /* school picker (create) */
 .reroll{
