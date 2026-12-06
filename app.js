@@ -7985,15 +7985,8 @@ async function refreshVisitors() {
   }
   try {
     await logVisitOnce();
-    const day = kstDate();
-    const t = await sbCount('&visit_date=eq.' + day);
-    today.textContent = t;
-    if (all) {
-      try {
-        const a = await sbCount('');
-        all.textContent = '누적 ' + a;
-      } catch (e2) { all.textContent = ''; }
-    }
+    const a = await sbCount('');
+    today.textContent = a;
   } catch (e) {
     /* 네트워크가 없거나 막혀 있다면(미니앱 내부 등) — 숫자 자리는 조용한 — 로 남긴다 */
     if (box) box.classList.add('off');
