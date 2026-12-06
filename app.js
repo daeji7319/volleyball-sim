@@ -1814,8 +1814,8 @@ const GROW_CAP = 100;
 /* 확률형 성장 밴드 — 훈련·경기·시즌 성장에 공통으로 적용된다.
    기본 성장 위에 확률로 대성공·한계 돌파가 터져 체감 성장이 빨라진다. */
 const GROW_TIERS = [
-  { id: 'awaken', label: '한계 돌파', emoji: '🔥', p: 0.07, mult: 2.6, minAdd: 6, cls: 'awaken' },
-  { id: 'great', label: '대성공', emoji: '✨', p: 0.23, mult: 1.8, minAdd: 4, cls: 'gold' },
+  { id: 'awaken', label: '한계 돌파', emoji: '🔥', p: 0.04, mult: 2.0, minAdd: 4, cls: 'awaken' },
+  { id: 'great', label: '대성공', emoji: '✨', p: 0.16, mult: 1.5, minAdd: 3, cls: 'gold' },
   { id: 'normal', label: '', emoji: '', p: 0, mult: 1, minAdd: 0, cls: '' }
 ];
 
@@ -1835,9 +1835,14 @@ function growRoll(luck) {
 }
 /* 기본 성장량에 밴드 배수를 곱한다 — 하한(minAdd)으로 '터졌다'는 느낌을 준다 */
 function growAdd(baseLo, baseHi, tier, eff, dim) {
+  const age = G ? (G.age || 18) : 18;
+  if (age >= 38) return 0;
+  const ageMult = age >= 36 ? 0.2 : age >= 33 ? 0.4 : age >= 30 ? 0.7 : 1;
+  const ov = G ? overall() : 50;
+  const ovMult = ov >= 93 ? 0.32 : ov >= 87 ? 0.58 : 1;
   let raw = rnd(baseLo, baseHi) * (tier ? tier.mult : 1);
   if (tier && tier.minAdd) raw = Math.max(raw, tier.minAdd);
-  const add = Math.round(raw * (eff == null ? 1 : eff) * (dim == null ? 1 : dim));
+  const add = Math.round(raw * (eff == null ? 1 : eff) * (dim == null ? 1 : dim) * ageMult * ovMult);
   return Math.max(0, add);
 }
 function growOddsText() {
@@ -3911,10 +3916,10 @@ const AGING_TECH = ['receive', 'mental'];
 /* 나이에 따른 하락 계수: 33~35 완만, 36~37 뚜렷, 38~41 급격한 노쇠화, 42~45 더 급격 */
 function agingFactor(age) {
   if (age < AGING_START) return 0;
-  if (age <= 35) return 1.35;
-  if (age <= 37) return 1.9;
-  if (age <= 41) return 3.0;
-  return 4.2;
+  if (age <= 35) return 2.2;
+  if (age <= 37) return 3.2;
+  if (age <= 41) return 4.8;
+  return 6.5;
 }
 
 /* 만 38세 시즌을 마치면(39세 진입부터) 매 시즌 종합 능력치가 5 내외로 떨어진다.
@@ -3930,16 +3935,16 @@ function applyAging(age) {
   const physHi = age >= 42 ? 8 : 7;
   const deltas = {};
   AGING_PHYS.forEach(k => {
-    const w = k === 'serve' ? 0.7 : k === 'spike' ? 0.9 : 1;
-    let d = Math.round(f * w * (0.55 + Math.random() * 0.75));
+    const w = k === 'serve' ? 0.75 : k === 'spike' ? 0.95 : 1;
+    let d = Math.round(f * w * (0.7 + Math.random() * 0.65));
     if (d < 1) d = 1;
-    if (decline) d = Math.max(d, Math.max(1, Math.round(rnd(physLo, physHi) * w)));
+    if (decline) d = Math.max(d, Math.max(2, Math.round(rnd(physLo, physHi) * w)));
     deltas[k] = -d;
   });
   AGING_TECH.forEach(k => {
-    let d = Math.round(f * 0.45 * (0.4 + Math.random() * 0.9));
-    if (decline) d = Math.max(d, rnd(3, 5));
-    else if (age >= 40 && d < 1) d = 1;
+    let d = Math.round(f * 0.65 * (0.6 + Math.random() * 0.7));
+    if (decline) d = Math.max(d, rnd(3, 6));
+    else if (d < 1) d = 1;
     if (d > 0) deltas[k] = -d;
   });
   Object.keys(deltas).forEach(k => {
@@ -5321,12 +5326,12 @@ function startPostMatch() {
 /* 스킵에서 쓰는 랠리 승률 — 실시간 중계의 rallyP와 같은 재료를 쓴다.
    선수 종합 능력 62% + 팀 레이팅 38%, 피로·현지 적응을 반영한다. */
 function postRallyP(oppRating) {
-  const my = overall() * 0.62 + ((G.team && G.team.rating) || 70) * 0.38;
-  let p = 0.5 + (my - (Number(oppRating) || 70)) / 150;
+  const my = overall() * 0.38 + ((G.team && G.team.rating) || 70) * 0.62;
+  let p = 0.5 + (my - (Number(oppRating) || 70)) / 145;
   p -= G.fatigue * 0.0011;
   if (isOverseas() && G.adapt < 70) p -= (70 - G.adapt) * 0.0014;
   if (G.stage === 'hs' || G.stage === 'pro') p += 0.005;
-  return clamp(p, 0.28, 0.74);
+  return clamp(p, 0.30, 0.68);
 }
 
 /* 승부처에서 고를 수 있는 가장 좋은 작전의 성공 확률 — 실시간 중계의 승부처와 같은 계산 */
@@ -5936,15 +5941,15 @@ function detIndex(n, salt) {
 
 function rallyP() {
   const myRating = (M.kind === 'intl') ? nationalRating(curNat().code, curGender()) : G.team.rating;
-  const my = overall() * 0.62 + myRating * 0.38;
+  const my = overall() * 0.38 + myRating * 0.62;
   const opp = Number(M.opp.rating) || 70;
-  let p = 0.5 + (my - opp) / 150;
+  let p = 0.5 + (my - opp) / 145;
   p -= G.fatigue * 0.0011;
   if (isOverseas() && G.adapt < 70) p -= (70 - G.adapt) * 0.0014;
-  if (M.kind === 'intl') p -= 0.015;
+  if (M.kind === 'intl') p -= 0.02;
   if (M.kind === 'os-cup') p -= 0.02;
   if (M.kind === 'pro-playoff' || M.kind === 'hs-cup') p += 0.005;
-  return clamp(p, 0.28, 0.74);
+  return clamp(p, 0.30, 0.68);
 }
 
 /* 실시간 랠리에서 한 점을 따낼 확률 — 전력차는 유지하되 점수차가 과하게 벌어지지 않게 압축 */
@@ -7309,8 +7314,8 @@ function skipIntlAll() {
       if (!o) { finishIntlTournament('', []); break; }
       const satOut = sitOutNow();
       const natR = nationalRating(curNat().code, curGender());
-      const myR = satOut ? natR : (overall() * 0.62 + natR * 0.38);
-      const pWin = clamp(0.5 + (myR - (Number(o.rating) || 70)) / 150 - 0.015 - (satOut ? 0.04 : 0), 0.22, 0.78);
+      const myR = satOut ? natR : (overall() * 0.38 + natR * 0.62);
+      const pWin = clamp(0.5 + (myR - (Number(o.rating) || 70)) / 145 - 0.02 - (satOut ? 0.04 : 0) + (Math.random() - 0.5) * 0.12, 0.18, 0.72);
       const win = Math.random() < pWin;
       const mySets = win ? 3 : rnd(0, 2);
       const oppSets = win ? rnd(0, 2) : 3;
