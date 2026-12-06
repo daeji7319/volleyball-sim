@@ -1,0 +1,17 @@
+{
+  "name": "배구선수 키우기",
+  "short_name": "배구선수 키우기",
+  "description": "고교 무대에서 프로 드래프트, 해외 리그까지 — 배구선수 커리어 시뮬레이션",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05070b",
+  "theme_color": "#05070b",
+  "lang": "ko",
+  "categories": ["games", "sports"],
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
