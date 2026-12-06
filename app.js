@@ -4134,6 +4134,507 @@ function bindRetire() {
   if (b) b.onclick = () => resetGame();
 }
 
+/* --------------------------- 계정 · 클라우드 저장 --------------------------- */
+/* 로그인은 선택 사항 — 로그아웃 상태에서도 게임의 모든 기능이 그대로 동작한다.
+   로그인하면 지금 선수를 public.volleyball_saves 에 저장하고, 다른 기기에서 불러올 수 있다.
+   Supabase Auth(이메일·비밀번호)와 PostgREST 를 SDK 없이 fetch 로만 쓴다. */
+const ACCT_KEY = 'vb:acct:1';
+const SAVE_TABLE = 'volleyball_saves';
+const NET_MSG = '서버에 연결하지 못했어요. 네트워크를 확인해 주세요. (피클 앱 안의 미니앱 화면에서는 외부 서버 연결이 막혀 있어요 — 브라우저에서 열면 로그인할 수 있습니다.)';
+
+const ACC = {
+  sess: null,        // { access_token, refresh_token, expires_at, user_id, email }
+  saves: null,       // 클라우드에 저장된 선수 목록 (null = 아직 읽지 않음)
+  listErr: '',
+  msg: '', msgKind: '',
+  saving: false, loading: false, authBusy: false,
+  draftEmail: ''
+};
+
+function accReadSess() {
+  try {
+    const raw = localStorage.getItem(ACCT_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    return (s && s.access_token && s.user_id) ? s : null;
+  } catch (e) { return null; }
+}
+function accIsIn() { return !!(ACC.sess && ACC.sess.access_token); }
+function accEmail() { return (ACC.sess && ACC.sess.email) || ''; }
+function accWriteSess(s) {
+  ACC.sess = s || null;
+  try {
+    if (s) localStorage.setItem(ACCT_KEY, JSON.stringify(s));
+    else localStorage.removeItem(ACCT_KEY);
+  } catch (e) { /* 저장 공간이 없으면 이번 실행에서만 로그인 상태로 둔다 */ }
+  accPaint();
+}
+function accMsg(text, kind) { ACC.msg = text || ''; ACC.msgKind = kind || ''; }
+function accMsgPaint() {
+  const el = $('#acct-msg');
+  if (!el) return;
+  el.textContent = ACC.msg || '';
+  el.className = 'acct-msg' + (ACC.msg ? ' on ' + (ACC.msgKind || '') : '');
+}
+/* 상단 바 버튼 — 로그아웃: 로그인 · 저장 / 로그인: 계정 · 내 선수 N */
+function accPaint() {
+  const b = $('#tb-account');
+  if (!b) return;
+  b.classList.toggle('on', accIsIn());
+  if (accIsIn()) {
+    const n = Array.isArray(ACC.saves) ? ACC.saves.length : null;
+    b.textContent = n == null ? '계정 · 내 선수' : '계정 · 내 선수 ' + n;
+    b.setAttribute('aria-label', '계정 · 클라우드에 저장한 선수' + (n == null ? '' : ' ' + n + '명'));
+  } else {
+    b.textContent = '로그인 · 저장';
+    b.setAttribute('aria-label', '로그인 · 클라우드 선수 저장');
+  }
+}
+
+/* -------- auth -------- */
+function accAuthError(body, status) {
+  const code = String((body && (body.error_code || body.error)) || '');
+  const msg = String((body && (body.msg || body.message || body.error_description)) || '');
+  const m = msg.toLowerCase();
+  if (code === 'invalid_credentials' || /invalid login credentials/.test(m)) return '이메일 또는 비밀번호가 올바르지 않아요.';
+  if (code === 'email_not_confirmed' || /email not confirmed/.test(m)) return '이메일 인증이 아직 안 됐어요. 메일함의 인증 링크를 눌러 주세요.';
+  if (code === 'user_already_exists' || /already registered/.test(m)) return '이미 가입된 이메일이에요. [로그인]을 눌러 주세요.';
+  if (code === 'weak_password' || /password should be/.test(m)) return '비밀번호는 6자 이상으로 정해 주세요.';
+  if (code === 'over_email_send_rate_limit' || /rate limit/.test(m)) return '메일 발송이 잠시 제한됐어요. 1~2분 뒤 다시 시도해 주세요.';
+  if (code === 'signup_disabled') return '지금은 새 가입을 받지 않는 상태예요.';
+  if (status === 429) return '요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.';
+  return msg ? ('요청을 처리하지 못했어요: ' + msg) : ('요청을 처리하지 못했어요 (오류 ' + status + ').');
+}
+async function accAuthPost(path, payload) {
+  let res;
+  try {
+    res = await fetch(SB_URL + path, {
+      method: 'POST',
+      headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) { throw new Error(NET_MSG); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(accAuthError(body, res.status));
+  return body;
+}
+function accApplyAuth(body) {
+  if (!body || !body.access_token || !body.user) throw new Error('로그인 응답을 읽지 못했어요.');
+  accWriteSess({
+    access_token: body.access_token,
+    refresh_token: body.refresh_token || '',
+    expires_at: body.expires_at || (Math.floor(Date.now() / 1000) + (Number(body.expires_in) || 3600)),
+    user_id: body.user.id,
+    email: body.user.email || ''
+  });
+}
+async function accLogin(email, password) {
+  const body = await accAuthPost('/auth/v1/token?grant_type=password', { email: email, password: password });
+  accApplyAuth(body);
+}
+async function accSignup(email, password) {
+  const body = await accAuthPost('/auth/v1/signup', { email: email, password: password });
+  if (body.access_token && body.user) { accApplyAuth(body); return true; }
+  return false;   // 메일 인증이 필요한 프로젝트 — 인증 링크를 눌러야 로그인된다
+}
+async function accRefresh() {
+  if (!ACC.sess || !ACC.sess.refresh_token) return false;
+  try {
+    const res = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: ACC.sess.refresh_token })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.access_token || !body.user) return false;
+    accApplyAuth(body);
+    return true;
+  } catch (e) { return false; }
+}
+async function accEnsure() {
+  if (!accIsIn()) return false;
+  const now = Math.floor(Date.now() / 1000);
+  if (ACC.sess.expires_at && ACC.sess.expires_at - 60 > now) return true;
+  return accRefresh();
+}
+
+/* -------- PostgREST -------- */
+async function accRest(path, opts, retried) {
+  const headers = Object.assign({ apikey: SB_KEY, Accept: 'application/json' }, (opts && opts.headers) || {});
+  if (accIsIn()) headers.Authorization = 'Bearer ' + ACC.sess.access_token;
+  let res;
+  try {
+    res = await fetch(SB_URL + path, Object.assign({}, opts, { headers: headers }));
+  } catch (e) { throw new Error(NET_MSG); }
+  if (res.status === 401 && !retried) {
+    if (await accRefresh()) return accRest(path, opts, true);
+    throw new Error('로그인이 만료됐어요. 다시 로그인해 주세요.');
+  }
+  return res;
+}
+async function accErrText(res) {
+  let b = null;
+  try { b = await res.json(); } catch (e) { }
+  if (b && b.message) return b.message;
+  if (res.status === 401 || res.status === 403) return '권한이 없어요. 다시 로그인해 주세요.';
+  return '요청을 처리하지 못했어요 (오류 ' + res.status + ').';
+}
+
+/* -------- 저장본 요약 -------- */
+function accNo(d) {
+  const n = normNumber(d && d.number);
+  if (n != null) return n;
+  const o = normNumber(d && d.jersey);
+  return o != null ? o : posDefaultNo(d && d.pos);
+}
+function accOverall(d) {
+  const p = POS[d && d.pos];
+  if (!p || !d.stats) return 0;
+  let s = 0;
+  for (const k in p.w) s += (Number(d.stats[k]) || 0) * p.w[k];
+  return Math.min(GROW_CAP, Math.round(s));
+}
+function accStageOf(d) {
+  if (!d || !d.stage) return '';
+  if (d.stage === 'retired') return '은퇴';
+  if (d.stage === 'hs') return '고' + (d.yearIndex || 1);
+  if (d.stage === 'college') return '대학 ' + (d.colYear || 0) + '년차';
+  if (d.team && d.team.league === SEMI_LEAGUE) return '실업 ' + (d.proYear || 1) + '년차';
+  if (d.stage === 'pro') return '프로 ' + (d.proYear || 1) + '년차';
+  return '';
+}
+/* 저장 시각 — 한국 시간(KST) 기준 */
+function accFmtDate(iso) {
+  const t = new Date(iso).getTime();
+  if (!isFinite(t)) return '';
+  const k = new Date(t + 9 * 3600 * 1000);
+  const mo = k.getUTCMonth() + 1, da = k.getUTCDate();
+  const hh = String(k.getUTCHours()).padStart(2, '0'), mm = String(k.getUTCMinutes()).padStart(2, '0');
+  return mo + '월 ' + da + '일 ' + hh + ':' + mm;
+}
+/* 한 선수 = 한 슬롯. 선수 생성 시각으로 슬롯 키를 잡아 다시 저장하면 같은 행을 덮어쓴다 */
+function accSlotOf(g) {
+  if (!g.created) g.created = Date.now();
+  return 'p' + g.created;
+}
+function accSavedRow(slot) {
+  if (!Array.isArray(ACC.saves)) return null;
+  return ACC.saves.find(r => String(r.slot_key) === String(slot)) || null;
+}
+function accRowById(id) {
+  if (!Array.isArray(ACC.saves)) return null;
+  return ACC.saves.find(r => String(r.id) === String(id)) || null;
+}
+
+/* -------- 클라우드 목록 읽기 -------- */
+async function accFetchSaves() {
+  if (!accIsIn()) { ACC.saves = null; accPaint(); return; }
+  ACC.loading = true;
+  ACC.listErr = '';
+  try {
+    if (!(await accEnsure())) throw new Error('로그인이 만료됐어요. 다시 로그인해 주세요.');
+    const res = await accRest('/rest/v1/' + SAVE_TABLE + '?select=id,slot_key,created_at,save_data&order=created_at.desc', { method: 'GET' });
+    if (!res.ok) throw new Error(await accErrText(res));
+    const rows = await res.json().catch(() => []);
+    ACC.saves = Array.isArray(rows) ? rows : [];
+  } catch (e) {
+    ACC.listErr = (e && e.message) || '목록을 불러오지 못했어요.';
+  }
+  ACC.loading = false;
+  accPaint();
+}
+
+/* -------- 현재 선수 저장 (있으면 PATCH, 없으면 POST) -------- */
+async function accSaveCurrent() {
+  if (!G) { toast('저장할 선수가 없어요'); return; }
+  if (ACC.saving) return;
+  ACC.saving = true;
+  accRender();
+  const slot = accSlotOf(G);
+  const snap = JSON.parse(JSON.stringify(G));
+  const now = new Date().toISOString();
+  try {
+    if (!(await accEnsure())) throw new Error('로그인이 만료됐어요. 다시 로그인해 주세요.');
+    let res = await accRest('/rest/v1/' + SAVE_TABLE + '?slot_key=eq.' + encodeURIComponent(slot), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify({ save_data: snap, created_at: now })
+    });
+    if (!res.ok) throw new Error(await accErrText(res));
+    let rows = await res.json().catch(() => []);
+    if (!Array.isArray(rows) || !rows.length) {
+      res = await accRest('/rest/v1/' + SAVE_TABLE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify([{ slot_key: slot, user_id: ACC.sess.user_id, save_data: snap, created_at: now }])
+      });
+      if (!res.ok) throw new Error(await accErrText(res));
+      rows = await res.json().catch(() => []);
+    }
+    accMsg('클라우드에 저장했어요 · ' + (snap.name || '선수'), 'ok');
+    toast('☁️ 클라우드에 저장했어요');
+    ACC.saving = false;
+    await accFetchSaves();
+  } catch (e) {
+    ACC.saving = false;
+    accMsg((e && e.message) || '저장하지 못했어요.', 'err');
+    toast('저장하지 못했어요');
+  }
+  accRender();
+}
+
+/* -------- 불러오기 -------- */
+async function accLoadSave(row) {
+  const d = row && row.save_data;
+  if (!d || !d.pos) { toast('이 저장본을 읽지 못했어요'); return; }
+  if (UI.screen === 'match' || UI.busy) { toast('경기 중에는 불러올 수 없어요 · 경기가 끝난 뒤 다시 시도해 주세요'); return; }
+  if (G && String(G.created || '') !== String(d.created || '')) {
+    const ok = await confirmSheet({
+      title: (d.name || '선수') + ' 선수를 불러올까요?',
+      sub: '지금 이 기기에 있던 커리어는 이 선수로 바뀝니다. 클라우드 저장본은 그대로 남아 있어요.',
+      yes: '불러오기',
+      no: '취소'
+    });
+    if (!ok) return;
+  }
+  let prev = null;
+  try { prev = localStorage.getItem(SAVE_KEY); } catch (e) { }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) { toast('저장 공간이 부족해 불러오지 못했어요'); return; }
+  const g = load();
+  if (!g) {
+    /* 읽지 못한 저장본으로 기존 세이브를 덮어쓰지 않는다 */
+    try {
+      if (prev != null) localStorage.setItem(SAVE_KEY, prev);
+      else localStorage.removeItem(SAVE_KEY);
+    } catch (e2) { }
+    toast('이 저장본을 읽지 못했어요');
+    return;
+  }
+  G = g; M = null; UI.screen = 'hub'; UI.busy = false;
+  save();
+  closeAcct();
+  render();
+  window.scrollTo(0, 0);
+  toast('☁️ ' + G.name + ' 선수를 불러왔어요');
+}
+
+/* -------- 삭제 -------- */
+async function accDeleteSave(row) {
+  const d = row.save_data || {};
+  const ok = await confirmSheet({
+    title: '클라우드에서 삭제할까요?',
+    sub: (d.name || '선수') + ' 저장본이 계정에서 사라집니다. 이 기기에 있는 커리어는 그대로예요.',
+    yes: '삭제', no: '취소'
+  });
+  if (!ok) return;
+  try {
+    if (!(await accEnsure())) throw new Error('로그인이 만료됐어요. 다시 로그인해 주세요.');
+    const res = await accRest('/rest/v1/' + SAVE_TABLE + '?id=eq.' + encodeURIComponent(row.id), {
+      method: 'DELETE',
+      headers: { Prefer: 'return=representation' }
+    });
+    if (!res.ok) throw new Error(await accErrText(res));
+    const rows = await res.json().catch(() => []);
+    if (Array.isArray(rows) && !rows.length) toast('이미 삭제된 저장본이에요');
+    else toast('클라우드에서 삭제했어요');
+    await accFetchSaves();
+  } catch (e) {
+    accMsg((e && e.message) || '삭제하지 못했어요.', 'err');
+    toast('삭제하지 못했어요');
+  }
+  accRender();
+}
+
+/* -------- 로그아웃 -------- */
+async function accLogout() {
+  const s = ACC.sess;
+  accWriteSess(null);
+  ACC.saves = null;
+  ACC.listErr = '';
+  ACC.msg = '';
+  accMsg('로그아웃했습니다. 저장한 선수는 계정에 그대로 있어요.', '');
+  accPaint();
+  accRender();
+  if (s && s.access_token) {
+    try {
+      await fetch(SB_URL + '/auth/v1/logout', {
+        method: 'POST',
+        headers: { apikey: SB_KEY, Authorization: 'Bearer ' + s.access_token }
+      });
+    } catch (e) { /* 토큰 폐기는 서버 몫 — 실패해도 로컬 세션은 이미 지웠다 */ }
+  }
+}
+
+/* -------- 계정 시트 -------- */
+function accOutHTML() {
+  const msg = ACC.msg ? '<div class="acct-msg on ' + (ACC.msgKind || '') + '" id="acct-msg">' + esc(ACC.msg) + '</div>'
+    : '<div class="acct-msg" id="acct-msg"></div>';
+  return '<div class="acct-lead">로그인하면 <b>선수를 클라우드에 저장</b>하고 다른 기기에서도 이어서 플레이할 수 있어요.' +
+    '<br>로그인하지 않아도 게임은 그대로 즐길 수 있습니다.</div>' +
+    '<div class="acct-field"><label for="acct-email">이메일</label>' +
+    '<input id="acct-email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" value="' + esc(ACC.draftEmail) + '"></div>' +
+    '<div class="acct-field"><label for="acct-pw">비밀번호</label>' +
+    '<input id="acct-pw" type="password" autocomplete="current-password" placeholder="6자 이상"></div>' +
+    msg +
+    '<div class="acct-btns"><button class="btn" id="acct-login" type="button">로그인</button>' +
+    '<button class="btn ghost" id="acct-signup" type="button">회원가입</button></div>' +
+    '<div class="acct-fine">회원가입하면 입력한 주소로 확인 메일이 갑니다. 메일함의 인증 링크를 누른 뒤 [로그인]해 주세요.<br>공부 앱과 같은 계정으로도 로그인할 수 있어요.</div>';
+}
+function accCurHTML() {
+  const d = G;
+  const p = POS[d.pos] || POS.OH;
+  const row = accSavedRow(accSlotOf(d));
+  return '<div class="acct-cur">' +
+    '<div class="acct-jn"><span>No.</span><b>' + accNo(d) + '</b></div>' +
+    '<div class="acct-cinfo"><b>' + esc(d.name) + '</b>' +
+    '<span>' + p.name + ' · ' + esc(accStageOf(d)) + ' · 종합 <b>' + accOverall(d) + '</b></span>' +
+    '<span class="sub">' + esc((d.team && d.team.name) || '') + '</span></div></div>' +
+    '<div class="acct-btns"><button class="btn" id="acct-save" type="button"' + (ACC.saving ? ' disabled' : '') + '>' +
+    (ACC.saving ? '저장 중…' : (row ? '☁️ 최신 상태로 다시 저장' : '☁️ 이 선수 클라우드에 저장')) + '</button></div>' +
+    (row ? '<div class="acct-last">마지막 저장 · ' + accFmtDate(row.created_at) + '</div>' : '');
+}
+function accRowHTML(r) {
+  const d = r.save_data || {};
+  const p = POS[d.pos] || { name: '' };
+  const cur = G && String(r.slot_key) === accSlotOf(G);
+  return '<div class="acct-row' + (cur ? ' cur' : '') + '">' +
+    '<button class="acct-pick" type="button" data-load="' + esc(r.id) + '">' +
+    '<span class="rn">' + esc(d.name || '이름 없음') + ' <i class="rno">No.' + accNo(d) + '</i>' + (cur ? ' <i class="rnow">이 기기</i>' : '') + '</span>' +
+    '<span class="rm">' + esc(p.name) + ' · ' + esc(accStageOf(d)) + ' · 종합 <b>' + accOverall(d) + '</b></span>' +
+    '<span class="rm sub">' + esc((d.team && d.team.name) || '—') + ' · ' + accFmtDate(r.created_at) + '</span>' +
+    '</button>' +
+    '<button class="acct-del" type="button" data-del="' + esc(r.id) + '" aria-label="' + esc(d.name || '선수') + ' 삭제">삭제</button>' +
+    '</div>';
+}
+function accInHTML() {
+  const cur = G ? accCurHTML()
+    : '<div class="acct-empty">지금은 이 기기에 선수가 없어요.<br>새 커리어를 시작하면 이 계정에 저장할 수 있습니다.</div>';
+  let list;
+  if (ACC.listErr) list = '<div class="acct-err">' + esc(ACC.listErr) + '</div>';
+  else if (ACC.saves == null || ACC.loading) list = '<div class="acct-load">불러오는 중…</div>';
+  else if (!ACC.saves.length) list = '<div class="acct-empty">아직 클라우드에 저장한 선수가 없어요.</div>';
+  else list = ACC.saves.map(accRowHTML).join('');
+  const n = Array.isArray(ACC.saves) ? ACC.saves.length : '';
+  return '<div class="acct-user"><span class="em">' + esc(accEmail()) + '</span>' +
+    '<button class="acct-out" id="acct-out" type="button">로그아웃</button></div>' +
+    '<div class="acct-msg' + (ACC.msg ? ' on ' + (ACC.msgKind || '') : '') + '" id="acct-msg">' + esc(ACC.msg) + '</div>' +
+    '<div class="acct-sec"><div class="acct-sechead"><span>이 기기의 선수</span></div>' + cur + '</div>' +
+    '<div class="acct-sec"><div class="acct-sechead"><span>내 선수 <b>' + n + '</b></span><span class="acct-tip">탭하면 불러옵니다</span></div>' +
+    '<div class="acct-list">' + list + '</div></div>' +
+    '<div class="acct-fine">저장한 선수는 이 메일 계정에 보관됩니다. 로그인하지 않은 기기에서는 보이지 않아요.</div>';
+}
+function accRender() {
+  const body = $('#acct-body');
+  if (!body) return;
+  body.innerHTML = accIsIn() ? accInHTML() : accOutHTML();
+  bindAcctBody();
+}
+function accBusyPaint(on, kind) {
+  const l = $('#acct-login'), s = $('#acct-signup');
+  if (l) { l.disabled = !!on; l.textContent = on && kind === 'login' ? '로그인 중…' : '로그인'; }
+  if (s) { s.disabled = !!on; s.textContent = on && kind === 'signup' ? '가입 중…' : '회원가입'; }
+}
+async function accSubmit(kind) {
+  if (ACC.authBusy) return;
+  const emEl = $('#acct-email'), pwEl = $('#acct-pw');
+  const em = ((emEl && emEl.value) || '').trim();
+  const pw = (pwEl && pwEl.value) || '';
+  ACC.draftEmail = em;
+  if (!em) { accMsg('이메일을 입력해 주세요.', 'err'); accMsgPaint(); if (emEl) emEl.focus(); return; }
+  if (!pw) { accMsg('비밀번호를 입력해 주세요.', 'err'); accMsgPaint(); if (pwEl) pwEl.focus(); return; }
+  if (kind === 'signup' && pw.length < 6) { accMsg('비밀번호는 6자 이상으로 정해 주세요.', 'err'); accMsgPaint(); return; }
+  ACC.authBusy = true;
+  accMsg('', '');
+  accMsgPaint();
+  accBusyPaint(true, kind);
+  try {
+    if (kind === 'signup') {
+      const signed = await accSignup(em, pw);
+      if (signed) accMsg('가입하고 로그인했어요 · ' + accEmail(), 'ok');
+      else accMsg('가입 확인 메일을 보냈어요. 메일함의 인증 링크를 누른 뒤 [로그인]해 주세요.', 'ok');
+    } else {
+      await accLogin(em, pw);
+      accMsg('로그인했어요 · ' + accEmail(), 'ok');
+    }
+    if (accIsIn()) {
+      ACC.saves = null;
+      ACC.listErr = '';
+      await accFetchSaves();
+    }
+  } catch (e) {
+    accMsg((e && e.message) || '요청을 처리하지 못했어요.', 'err');
+  }
+  ACC.authBusy = false;
+  if (accIsIn()) accRender();
+  else { accBusyPaint(false); accMsgPaint(); }
+}
+function bindAcctBody() {
+  const loginB = $('#acct-login');
+  if (loginB) loginB.onclick = () => accSubmit('login');
+  const signB = $('#acct-signup');
+  if (signB) signB.onclick = () => accSubmit('signup');
+  const em = $('#acct-email'), pw = $('#acct-pw');
+  if (em) {
+    em.addEventListener('input', () => { ACC.draftEmail = em.value; });
+    em.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (pw) pw.focus(); else accSubmit('login'); } });
+  }
+  if (pw) pw.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); accSubmit('login'); } });
+  const outB = $('#acct-out');
+  if (outB) outB.onclick = accLogout;
+  const saveB = $('#acct-save');
+  if (saveB) saveB.onclick = accSaveCurrent;
+  $$('[data-load]').forEach(b => b.onclick = () => {
+    const r = accRowById(b.dataset.load);
+    if (r) accLoadSave(r);
+  });
+  $$('[data-del]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const r = accRowById(b.dataset.del);
+    if (r) accDeleteSave(r);
+  });
+}
+function accEsc(e) { if (e.key === 'Escape') closeAcct(); }
+function openAcct() {
+  if ($('#acctwrap')) return;
+  const el = document.createElement('div');
+  el.className = 'acct-wrap';
+  el.id = 'acctwrap';
+  el.innerHTML =
+    '<div class="acct-sheet" role="dialog" aria-modal="true" aria-label="계정 · 클라우드 저장">' +
+    '<div class="acct-head"><div class="acct-title">계정 · 클라우드 저장</div>' +
+    '<button class="acct-x" id="acct-x" type="button" aria-label="닫기">✕</button></div>' +
+    '<div id="acct-body"></div></div>';
+  document.body.appendChild(el);
+  document.addEventListener('keydown', accEsc);
+  el.addEventListener('click', e => { if (e.target === el) closeAcct(); });
+  el.querySelector('#acct-x').onclick = closeAcct;
+  requestAnimationFrame(() => el.classList.add('in'));
+  ACC.msg = '';
+  ACC.listErr = '';
+  accRender();
+  if (accIsIn()) accFetchSaves().then(accRender);
+}
+function closeAcct() {
+  const el = $('#acctwrap');
+  if (!el) return;
+  document.removeEventListener('keydown', accEsc);
+  el.classList.remove('in');
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 240);
+}
+function accInit() {
+  ACC.sess = accReadSess();
+  const b = $('#tb-account');
+  if (b) {
+    b.onclick = openAcct;
+    b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAcct(); } };
+  }
+  accPaint();
+  /* 네트워크가 막힌 화면(미니앱 내부)에서는 세션 확인 요청을 보내지 않는다 */
+  if (accIsIn() && (location.protocol === 'http:' || location.protocol === 'https:')) {
+    accFetchSaves().then(() => { const body = $('#acct-body'); if (body) accRender(); });
+  }
+}
+
 /* --------------------------------- boot ----------------------------------- */
 /* ------------------------------ header bar -------------------------------- */
 /* 상단 바: 왼쪽 후원 계좌(탭하면 복사) · 오른쪽 오늘/누적 방문자 수 */
@@ -4268,4 +4769,5 @@ function initHeader() {
   if (!G) UI.screen = 'create';
   render();
   initHeader();
+  accInit();
 })();
