@@ -5716,17 +5716,17 @@ function openShop() {
       const afford = G.assets >= it.cost;
       const dis = owned || !afford;
       const badge = owned ? '보유 중' : wonText(it.cost);
-      return '<button class="choice-btn" data-shop="' + it.id + '"' + (dis ? ' disabled' : '') + '>' +
-        '<div><b>' + esc(it.name) + '</b><div class="cs">' + esc(it.cat) + ' · ' + esc(it.desc) + '</div></div>' +
-        '<span style="font-weight:800;color:' + (owned ? 'var(--mint)' : afford ? 'var(--accent)' : 'var(--faint)') + '">' + badge + '</span></button>';
+      return '<button class="act wide" data-shop="' + it.id + '"' + (dis ? ' disabled' : '') + ' style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
+        '<div><div class="at">' + esc(it.name) + '</div><div class="as">' + esc(it.cat) + ' · ' + esc(it.desc) + '</div></div>' +
+        '<span style="font-weight:800;font-size:13px;white-space:nowrap;color:' + (owned ? 'var(--mint)' : afford ? 'var(--accent)' : 'var(--faint)') + '">' + badge + '</span></button>';
     }).join('');
     el.innerHTML =
       '<div class="sheet">' +
-      '<div class="sh-handle"></div>' +
-      '<h3>자산 상점</h3>' +
-      '<p>보유 자산: <b>' + wonText(G.assets) + '</b> · 장비, 코치, 부동산, 기부로 커리어를 키우세요.</p>' +
-      '<div class="choices" style="max-height:56vh;overflow-y:auto">' + body + '</div>' +
-      '<button class="sh-close" id="sh-c">닫기</button>' +
+      '<div class="grab"></div>' +
+      '<div class="sh-title">자산 상점</div>' +
+      '<div class="sh-sub">보유 자산: <b>' + wonText(G.assets) + '</b> · 장비, 코치, 부동산, 기부로 커리어를 키우세요.</div>' +
+      '<div class="sh-body"><div class="actions" style="grid-template-columns:1fr;margin-top:4px;max-height:52vh;overflow-y:auto">' + body + '</div>' +
+      '<button class="btn ghost" id="sh-c" style="margin-top:12px">닫기</button></div>' +
       '</div>';
     el.querySelectorAll('[data-shop]').forEach(b => {
       b.onclick = () => {
@@ -5744,11 +5744,12 @@ function openShop() {
         render();
       };
     });
-    el.querySelector('#sh-c').onclick = () => { el.remove(); render(); };
+    el.querySelector('#sh-c').onclick = () => { el.classList.remove('in'); setTimeout(() => { el.remove(); render(); }, 200); };
   };
-  el.onclick = e => { if (e.target === el) { el.remove(); render(); } };
+  el.onclick = e => { if (e.target === el) { el.classList.remove('in'); setTimeout(() => { el.remove(); render(); }, 200); } };
   document.body.appendChild(el);
   renderList();
+  requestAnimationFrame(() => el.classList.add('in'));
 }
 
 /* 결장한 경기의 팀 결과 — 포스트시즌 진행 중이면 선수 없이 시뮬레이션한다 */
