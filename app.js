@@ -56,24 +56,47 @@ const POS = {
 };
 const POS_ORDER = ['OH', 'OP', 'MB', 'S', 'L'];
 
-const HS_TEAM = { name: '청람고 배구부', short: '청람고', rating: 54, country: 'KR', leagueKey: 'HS', league: '고교 배구' };
-const HS_RIVALS = [
-  { name: '한빛고', short: '한빛고', rating: 44 },
-  { name: '대성고', short: '대성고', rating: 47 },
-  { name: '성지고', short: '성지고', rating: 41 },
-  { name: '부산체고', short: '부산체고', rating: 50 },
-  { name: '중앙고', short: '중앙고', rating: 45 },
-  { name: '영남고', short: '영남고', rating: 39 }
+/* 고교 배구 명문 (남자부) */
+const HS_TEAMS = [
+  { name: '수성고 배구부', short: '수성고', rating: 58, region: '대구' },
+  { name: '제천산업고 배구부', short: '제천산업고', rating: 57, region: '충북' },
+  { name: '인하사대부고 배구부', short: '인하사대부고', rating: 55, region: '인천' },
+  { name: '남성고 배구부', short: '남성고', rating: 54, region: '경기' },
+  { name: '송산고 배구부', short: '송산고', rating: 53, region: '경기' },
+  { name: '진주동명고 배구부', short: '진주동명고', rating: 52, region: '경남' },
+  { name: '영생고 배구부', short: '영생고', rating: 51, region: '경기' },
+  { name: '옥천고 배구부', short: '옥천고', rating: 50, region: '충북' }
 ];
+const HS_LEAGUE = '고교 배구';
+
+/* 대학 배구 U-리그 */
+const COLLEGE_TEAMS = [
+  { name: '인하대 배구부', short: '인하대', rating: 68, tag: 'U-리그 최강' },
+  { name: '성균관대 배구부', short: '성균관대', rating: 67, tag: '전통의 명문' },
+  { name: '경기대 배구부', short: '경기대', rating: 66, tag: '조직력 강점' },
+  { name: '한양대 배구부', short: '한양대', rating: 65, tag: '높이의 팀' },
+  { name: '경희대 배구부', short: '경희대', rating: 64, tag: '배구 명가' },
+  { name: '중부대 배구부', short: '중부대', rating: 63, tag: '수비 중심' },
+  { name: '홍익대 배구부', short: '홍익대', rating: 62, tag: '기복 없는 팀' },
+  { name: '조선대 배구부', short: '조선대', rating: 61, tag: '반란의 후보' }
+];
+const COLLEGE_LEAGUE = '대학 배구 U-리그';
+
+/* V-리그 남자부 7개 구단 */
 const PRO_TEAMS = [
-  { name: '서울 크림슨', short: '서울', rating: 76 },
-  { name: '수원 스톰', short: '수원', rating: 74 },
-  { name: '인천 하버', short: '인천', rating: 73 },
-  { name: '부산 타이드', short: '부산', rating: 72 },
-  { name: '대전 볼텍스', short: '대전', rating: 70 },
-  { name: '광주 피닉스', short: '광주', rating: 68 },
-  { name: '안양 세이버스', short: '안양', rating: 66 }
+  { name: '대한항공 점보스', short: '대한항공', rating: 78 },
+  { name: '현대캐피탈 스카이워커스', short: '현대캐피탈', rating: 77 },
+  { name: '우리카드 우리WON', short: '우리카드', rating: 74 },
+  { name: 'OK저축은행 읏맨', short: 'OK저축은행', rating: 73 },
+  { name: 'KB손해보험 스타즈', short: 'KB손보', rating: 72 },
+  { name: '삼성화재 블루팡스', short: '삼성화재', rating: 71 },
+  { name: '한국전력 빅스톰', short: '한국전력', rating: 70 }
 ];
+
+function hsTeamByShort(short) {
+  const t = HS_TEAMS.find(x => x.short === short) || HS_TEAMS[0];
+  return { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'HS', league: HS_LEAGUE };
+}
 
 const LEAGUES = {
   JPN: {
@@ -123,6 +146,8 @@ const INTL_OPP = [
 const KIND_META = {
   'hs-league': { label: '고교 리그전', short: '리그전' },
   'hs-cup': { label: '전국체전', short: '전국체전' },
+  'col-league': { label: 'U-리그 정규리그', short: '리그전' },
+  'col-cup': { label: 'U-리그 챔피언전', short: '챔피언전' },
   'pro-league': { label: 'V-리그 정규리그', short: '정규리그' },
   'pro-playoff': { label: 'V-리그 포스트시즌', short: '플레이오프' },
   'os-league': { label: '해외 리그', short: '리그전' },
@@ -215,7 +240,7 @@ const SAVE_KEY = 'vb:save:1';
 let G = null;
 let M = null;
 let UI = { screen: 'hub', busy: false };
-let DRAFT_CHAR = { name: '', pos: 'OH', hand: 'R' };
+let DRAFT_CHAR = { name: '', pos: 'OH', hand: 'R', school: HS_TEAMS[0].short };
 const RALLY_MS = 84;
 
 function save() {
@@ -227,18 +252,33 @@ function load() {
     if (!raw) return null;
     const g = JSON.parse(raw);
     if (!g || !g.v || !g.pos) return null;
+    // older saves: replace the old fictional school with a real one, fill new fields
+    if (g.colYear == null) g.colYear = 0;
+    if (g.proStartYear == null) g.proStartYear = 0;
+    if (g.stage === 'hs' && g.team && (g.team.name === '청람고 배구부' || !HS_TEAMS.some(t => t.short === g.team.short))) {
+      const t = pick(HS_TEAMS);
+      g.team = hsTeamByShort(t.short);
+      g.hsSchool = t.short;
+    }
+    if (!g.hsSchool) g.hsSchool = (g.team && g.team.short) || HS_TEAMS[0].short;
+    // older saves: fictional pro clubs -> real V-리그 clubs
+    const OLD_PRO = ['서울 크림슨', '수원 스톰', '인천 하버', '부산 타이드', '대전 볼텍스', '광주 피닉스', '안양 세이버스'];
+    if (g.stage === 'pro' && g.team && OLD_PRO.indexOf(g.team.name) >= 0) {
+      const t = PRO_TEAMS[Math.min(OLD_PRO.indexOf(g.team.name), PRO_TEAMS.length - 1)];
+      g.team = { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'KR', league: 'V-리그' };
+    }
     return g;
   } catch (e) { return null; }
 }
 function resetGame() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { }
   G = null; M = null;
-  DRAFT_CHAR = { name: '', pos: 'OH', hand: 'R' };
+  DRAFT_CHAR = { name: '', pos: 'OH', hand: 'R', school: pick(HS_TEAMS).short };
   UI.screen = 'create';
   render();
 }
 
-function newGame(name, posKey, hand) {
+function newGame(name, posKey, hand, school) {
   const p = POS[posKey];
   const stats = {};
   for (const k in p.base) stats[k] = clamp(p.base[k] + rnd(-3, 3), 1, 99);
@@ -253,10 +293,11 @@ function newGame(name, posKey, hand) {
   return {
     v: 1, created: Date.now(),
     name: name, pos: posKey, hand: hand, jersey: rnd(2, 27),
-    age: 16, stage: 'hs', yearIndex: 1, proYear: 0, turn: 0,
+    age: 16, stage: 'hs', yearIndex: 1, colYear: 0, proYear: 0, turn: 0,
+    hsSchool: hsTeamByShort(school).short, proStartYear: 0,
     stats: stats,
     fatigue: 10, injuryRisk: 3, injuryOut: 0,
-    team: JSON.parse(JSON.stringify(HS_TEAM)),
+    team: hsTeamByShort(school),
     salary: 0, assets: 0, maxSalary: 0, popularity: 6, adapt: 100,
     season: { m: 0, w: 0, pts: 0, titles: 0 },
     career: { m: 0, w: 0, l: 0, pts: 0, awards: [], peak: 0 },
@@ -307,12 +348,19 @@ function wonText(n) {
 }
 function stageLabel() {
   if (G.stage === 'hs') return '고' + G.yearIndex + ' · ' + ['봄 시즌', '여름 시즌', '가을 시즌'][G.turn];
+  if (G.stage === 'college') return '대학 ' + G.colYear + '년차 · ' + (G.turn === 0 ? '정규리그' : '챔피언전');
   if (G.stage === 'retired') return '은퇴';
   return '프로 ' + G.proYear + '년차 · ' + (G.turn === 0 ? '정규리그' : '포스트시즌');
 }
 function seasonYear() {
   if (G.stage === 'hs') return 2027 + (G.yearIndex - 1);
-  return 2030 + (G.proYear - 1);
+  if (G.stage === 'college') return 2029 + G.colYear;
+  return (G.proStartYear || 2030) + (G.proYear - 1);
+}
+function stageName() {
+  if (G.stage === 'hs') return '고' + G.yearIndex;
+  if (G.stage === 'college') return '대학 ' + G.colYear + '년차';
+  return G.proYear + '년차';
 }
 function perfScore() {
   const s = G.season;
@@ -361,11 +409,14 @@ function endOfYear() {
   }
 
   const awards = [];
-  if (isPro && s.m > 0) {
-    if (perf >= 0.72 && Math.random() < 0.62) awards.push('MVP');
-    if (perf >= 0.56 && Math.random() < 0.6 && awards.indexOf('MVP') < 0) awards.push('베스트7');
-    if (G.proYear === 1 && perf >= 0.44) awards.push('신인상');
-    if (s.w >= 5 && G.season.titles > 0 && awards.indexOf('MVP') < 0 && Math.random() < 0.5) awards.push('베스트7');
+  const isCollege = G.stage === 'college';
+  if ((isPro || isCollege) && s.m > 0) {
+    const mvpName = isCollege ? 'U-리그 MVP' : 'MVP';
+    const b7Name = isCollege ? 'U-리그 베스트7' : '베스트7';
+    if (perf >= 0.72 && Math.random() < 0.62) awards.push(mvpName);
+    if (perf >= 0.56 && Math.random() < 0.6 && awards.indexOf(mvpName) < 0) awards.push(b7Name);
+    if (isPro && G.proYear === 1 && perf >= 0.44) awards.push('신인상');
+    if (s.w >= 5 && G.season.titles > 0 && awards.indexOf(mvpName) < 0 && Math.random() < 0.5) awards.push(b7Name);
   }
   awards.forEach(a => addAward(a));
 
@@ -380,6 +431,7 @@ function endOfYear() {
     year: seasonYear(),
     stage: G.stage,
     yearIndex: G.yearIndex,
+    colYear: G.colYear,
     proYear: G.proYear,
     m: s.m, w: s.w, pts: s.pts,
     perf: Math.round(perf * 100),
@@ -396,10 +448,18 @@ function endOfYear() {
 
   if (G.stage === 'hs') {
     if (G.yearIndex >= 3) {
-      pushPending({ type: 'draft' });
+      pushPending({ type: 'route' });
     } else {
       G.yearIndex++;
       G.age++;
+    }
+  } else if (G.stage === 'college') {
+    G.colYear++;
+    G.age++;
+    if (G.colYear >= 4) {
+      pushPending({ type: 'draft', data: { year: seasonYear() } });
+    } else if (G.colYear === 3) {
+      pushPending({ type: 'colchoice' });
     }
   } else {
     if (G.proYear >= 10 || G.age >= 34) {
@@ -428,7 +488,7 @@ function contractUpdate(perf, summary) {
 }
 
 function addAward(name) {
-  const where = G.stage === 'hs' ? '고' + G.yearIndex : '프로 ' + G.proYear + '년차';
+  const where = G.stage === 'hs' ? '고' + G.yearIndex : G.stage === 'college' ? '대학 ' + G.colYear + '년차' : '프로 ' + G.proYear + '년차';
   G.career.awards.push({ name: name, where: where, year: seasonYear() });
 }
 
@@ -602,8 +662,13 @@ function createHTML() {
       : '<b>오른손잡이</b> — 안정적인 타점과 멘탈 +1. 모든 포지션에서 무난하게 강합니다.') +
     '</div></div>' +
 
+    '<div class="field"><div class="fl"><span class="lbl">소속 고교</span><button class="reroll" id="rollschool">다른 학교 뽑기</button></div>' +
+    '<div class="schoolcard"><b>' + esc(DRAFT_CHAR.school) + '</b>' +
+    '<span>' + (hsTeamByShort(DRAFT_CHAR.school).league) + ' · ' + (HS_TEAMS.find(t => t.short === DRAFT_CHAR.school) || {}).region + '</span></div>' +
+    '</div>' +
+
     '<div class="acts" style="margin-top:22px"><button class="act primary wide" id="startbtn">' +
-    icon('match') + '<div class="at">커리어 시작</div><div class="as">' + POS[DRAFT_CHAR.pos].name + ' · ' + (hand === 'L' ? '왼손' : '오른손') + '</div></button></div>' +
+    icon('match') + '<div class="at">커리어 시작</div><div class="as">' + esc(DRAFT_CHAR.school) + ' · ' + POS[DRAFT_CHAR.pos].name + ' · ' + (hand === 'L' ? '왼손' : '오른손') + '</div></button></div>' +
     '<div class="foot"><span class="fnote">진행 상황은 자동 저장됩니다.<br>언제 닫아도 이어서 할 수 있어요.</span></div>' +
     '</div>';
 }
@@ -615,11 +680,13 @@ function bindCreate() {
   }
   $$('[data-pos]').forEach(b => b.onclick = () => { DRAFT_CHAR.pos = b.dataset.pos; render(); });
   $$('[data-hand]').forEach(b => b.onclick = () => { DRAFT_CHAR.hand = b.dataset.hand; render(); });
+  const roll = $('#rollschool');
+  if (roll) roll.onclick = () => { DRAFT_CHAR.school = pick(HS_TEAMS).short; render(); };
   const s = $('#startbtn');
   if (s) s.onclick = () => {
     const nm = (DRAFT_CHAR.name || '').trim();
     if (!nm) { toast('선수 이름을 입력해 주세요'); if (nameEl) nameEl.focus(); return; }
-    G = newGame(nm.slice(0, 10), DRAFT_CHAR.pos, DRAFT_CHAR.hand);
+    G = newGame(nm.slice(0, 10), DRAFT_CHAR.pos, DRAFT_CHAR.hand, DRAFT_CHAR.school);
     save();
     UI.screen = 'hub';
     render();
@@ -697,7 +764,7 @@ function hubHTML() {
     (ovs ? '<span class="badge ovs">' + L.key + ' · ' + L.name + '</span>' : '') +
     (G.national ? '<span class="badge ovs">국가대표</span>' : '') +
     '</div>' +
-    '<div class="teamline"><b>' + esc(G.team.name) + '</b> · ' + (G.stage === 'hs' ? '고' + G.yearIndex : G.proYear + '년차') + '</div>' +
+    '<div class="teamline"><b>' + esc(G.team.name) + '</b> · ' + stageName() + '</div>' +
     '</div></div>' +
     '<div class="gauges">' +
     '<div class="gauge"><div class="gl"><span class="lbl">컨디션</span><span class="gv" style="color:' + condColor + '">' + c + '</span></div>' +
@@ -931,6 +998,7 @@ function finishAction() {
 /* --------------------------------- match ---------------------------------- */
 function matchKind() {
   if (G.stage === 'hs') return G.turn >= 2 ? 'hs-cup' : 'hs-league';
+  if (G.stage === 'college') return G.turn === 0 ? 'col-league' : 'col-cup';
   if (isOverseas()) return G.turn === 0 ? 'os-league' : 'os-cup';
   return G.turn === 0 ? 'pro-league' : 'pro-playoff';
 }
@@ -946,8 +1014,14 @@ function oppPlayers(n, foreign) {
 
 function chooseOpponent(kind) {
   if (kind === 'hs-league' || kind === 'hs-cup') {
-    const o = HS_RIVALS[detIndex(HS_RIVALS.length, 1)];
-    return { name: o.name, short: o.short, rating: o.rating + (G.yearIndex - 1) * 3, players: oppPlayers(6, false) };
+    const pool = HS_TEAMS.filter(t => t.short !== G.team.short);
+    const o = pool[detIndex(pool.length, 1)] || HS_TEAMS[0];
+    return { name: o.name, short: o.short, rating: o.rating + (G.yearIndex - 1) * 2, players: oppPlayers(6, false) };
+  }
+  if (kind === 'col-league' || kind === 'col-cup') {
+    const pool = COLLEGE_TEAMS.filter(t => t.short !== G.team.short);
+    const o = pool[detIndex(pool.length, 4)] || COLLEGE_TEAMS[0];
+    return { name: o.name, short: o.short, rating: o.rating + (G.colYear - 1) * 2 + (kind === 'col-cup' ? 2 : 0), players: oppPlayers(6, false) };
   }
   if (kind === 'intl') {
     const o = pick(INTL_OPP);
@@ -1261,7 +1335,7 @@ function applyMatchResult(win) {
   if (win) { G.season.w++; G.career.w++; } else { G.career.l++; }
   G.season.pts += M.pts; G.career.pts += M.pts;
 
-  const popBase = { 'hs-league': 2, 'hs-cup': 5, 'pro-league': 2.5, 'pro-playoff': 6, 'os-league': 2.5, 'os-cup': 7, 'intl': 8 }[kind] || 2;
+  const popBase = { 'hs-league': 2, 'hs-cup': 5, 'col-league': 3, 'col-cup': 6, 'pro-league': 2.5, 'pro-playoff': 6, 'os-league': 2.5, 'os-cup': 7, 'intl': 8 }[kind] || 2;
   const pop = Math.round(win ? popBase : popBase * 0.35);
   if (pop > 0) { G.popularity = clamp(G.popularity + pop, 0, 100); rows.push(row('팬 인기도', '+' + pop, 'up')); }
 
@@ -1285,6 +1359,7 @@ function applyMatchResult(win) {
 
   if (win) {
     if (kind === 'hs-cup') { G.trophy.cup++; G.season.titles++; addAward('전국체전 우승'); rows.push(row('트로피', '전국체전 우승', 'gold')); }
+    if (kind === 'col-cup') { G.season.titles++; addAward('U-리그 챔피언'); rows.push(row('트로피', 'U-리그 우승', 'gold')); }
     if (kind === 'pro-playoff') { G.trophy.league++; G.season.titles++; addAward('V-리그 챔피언'); rows.push(row('트로피', 'V-리그 우승', 'gold')); }
     if (kind === 'os-cup') { G.trophy.intl++; G.season.titles++; addAward('국제 클럽대회 우승'); rows.push(row('트로피', '국제대회 우승', 'gold')); }
     if (kind === 'intl') { G.trophy.intl++; G.nationalGames++; addAward('국가대표 국제대회 우승'); rows.push(row('트로피', '국제대회 우승', 'gold')); }
@@ -1335,7 +1410,10 @@ function renderPending() {
   const ev = G.pending[0];
   const app = $('#app');
   if (ev.type === 'season') { app.innerHTML = seasonHTML(ev.data); bindSeason(ev); return; }
-  if (ev.type === 'draft') { app.innerHTML = draftHTML(); bindDraft(ev); return; }
+  if (ev.type === 'route') { app.innerHTML = routeHTML(); bindRoute(); return; }
+  if (ev.type === 'college') { app.innerHTML = collegeHTML(); bindCollege(); return; }
+  if (ev.type === 'colchoice') { app.innerHTML = colchoiceHTML(); bindColchoice(); return; }
+  if (ev.type === 'draft') { app.innerHTML = draftHTML(ev); bindDraft(ev); return; }
   if (ev.type === 'transfer') { app.innerHTML = transferHTML(ev.data); bindTransfer(ev); return; }
   if (ev.type === 'callup') { app.innerHTML = callupHTML(ev.data); bindCallup(ev); return; }
   if (ev.type === 'national') { app.innerHTML = nationalHTML(); bindNational(ev); return; }
@@ -1345,7 +1423,9 @@ function renderPending() {
 
 function seasonHTML(d) {
   const yr = d.year;
-  const title = d.isPro ? ('프로 ' + d.proYear + '년차') : ('고' + d.yearIndex);
+  const title = d.isPro ? ('프로 ' + d.proYear + '년차')
+    : d.stage === 'college' ? ('대학 ' + (d.colYear || 1) + '년차')
+      : ('고' + d.yearIndex);
   const rows =
     row('경기', d.m + '경기 ' + d.w + '승 ' + (d.m - d.w) + '패') +
     row('시즌 득점', d.pts + '점') +
@@ -1372,11 +1452,91 @@ function bindSeason(ev) {
   $('#next').onclick = () => { G.pending.shift(); save(); render(); };
 }
 
+/* ----- 고교 졸업 진로 선택 ----- */
+function routeHTML() {
+  const ov = Math.round(overall());
+  const ready = ov >= 68;
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">고교 졸업 · 진로 선택</div>' +
+    '<h2>대학 진학? <em>프로 도전?</em></h2>' +
+    '<p>고3 시즌이 끝났습니다. 대학 무대에서 더 키우거나,<br>지금 바로 프로 무대에 도전할 수 있습니다.</p></div>' +
+    '<div class="kv">' +
+    '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
+    '<div class="k"><div class="kk">고교 통산</div><div class="vv" style="font-size:16px">' + G.career.m + '경기 ' + G.career.w + '승</div></div>' +
+    '<div class="k"><div class="kk">수상</div><div class="vv">' + (G.career.awards.length ? G.career.awards.length + '회' : '—') + '</div></div>' +
+    '<div class="k"><div class="kk">팬 인기도</div><div class="vv">' + Math.round(G.popularity) + '</div></div>' +
+    '</div>' +
+    '<div class="hint" style="margin-top:14px">' + (ready
+      ? '<b>지금 실력이면 얼리 드래프트에서도 통합니다.</b> 그래도 대학 3년을 보내면 드래프트 순위와 첫 연봉이 더 올라갑니다.'
+      : '대학에서 3년 더 뛰며 스탯과 수상 실적을 쌓으면 드래프트 순위가 크게 올라갑니다.') + '</div>' +
+    '<div style="margin-top:18px">' +
+    '<button class="btn" id="tocollege">대학 진학 · U-리그</button>' +
+    '<button class="btn ghost" id="early">프로 얼리 드래프트 도전</button>' +
+    '</div></div>';
+}
+function bindRoute() {
+  $('#tocollege').onclick = () => { G.pending.shift(); pushPending({ type: 'college' }); save(); render(); };
+  $('#early').onclick = () => { const yr = seasonYear() + 1; G.pending.shift(); pushPending({ type: 'draft', data: { year: yr } }); save(); render(); };
+}
+
+/* ----- 대학 선택 ----- */
+function collegeHTML() {
+  const rows = COLLEGE_TEAMS.map((t, i) =>
+    '<button class="teamrow" data-c="' + i + '">' +
+    '<span class="tname">' + t.short + '</span>' +
+    '<span class="tag">' + t.tag + '</span>' +
+    '<b class="tr">' + t.rating + '</b>' +
+    '</button>').join('');
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">대학 진학 · U-리그</div>' +
+    '<h2>대학 배구팀 <em>선택</em></h2>' +
+    '<p>U-리그에서 뛸 대학을 고르세요. 팀 레이팅이 높을수록<br>강한 상대와 붙지만, 그만큼 평가도 올라갑니다.</p></div>' +
+    '<div class="teamlist">' + rows + '</div>' +
+    '<div class="foot"><span class="fnote">대학 3년 과정입니다. 두 시즌을 마치면<br>프로 조기 지명에 도전할 수 있습니다.</span></div>' +
+    '</div>';
+}
+function bindCollege() {
+  $$('[data-c]').forEach(b => b.onclick = () => {
+    const t = COLLEGE_TEAMS[+b.dataset.c];
+    G.team = { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'COL', league: COLLEGE_LEAGUE };
+    G.stage = 'college';
+    G.colYear = 1;
+    G.collegeName = t.name;
+    G.age = Math.max(G.age, 19);
+    G.turn = 0;
+    G.pending.shift(); save(); render();
+  });
+}
+
+/* ----- 대학 조기 지명 선택 ----- */
+function colchoiceHTML() {
+  const ov = Math.round(overall());
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">대학 3년차 진입</div>' +
+    '<h2>프로 <em>조기 지명</em> 도전?</h2>' +
+    '<p>U-리그 두 시즌을 마쳤습니다. 지금 드래프트에 나가면<br>프로 커리어가 한 시즌 빨라집니다.</p></div>' +
+    '<div class="kv">' +
+    '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
+    '<div class="k"><div class="kk">통산 경기</div><div class="vv" style="font-size:16px">' + G.career.m + '경기 ' + G.career.w + '승</div></div>' +
+    '<div class="k"><div class="kk">수상</div><div class="vv">' + (G.career.awards.length ? G.career.awards.length + '회' : '—') + '</div></div>' +
+    '<div class="k"><div class="kk">팬 인기도</div><div class="vv">' + Math.round(G.popularity) + '</div></div>' +
+    '</div>' +
+    '<div class="hint" style="margin-top:14px"><b>한 시즌 더 뛰면</b> 드래프트 평가와 첫 연봉이 올라갑니다. 대학 3년차를 마치면 자동으로 드래프트에 나갑니다.</div>' +
+    '<div style="margin-top:18px">' +
+    '<button class="btn" id="godraft">프로 드래프트 도전</button>' +
+    '<button class="btn ghost" id="stay">대학에 남기</button>' +
+    '</div></div>';
+}
+function bindColchoice() {
+  $('#godraft').onclick = () => { const yr = seasonYear(); G.pending.shift(); pushPending({ type: 'draft', data: { year: yr } }); save(); render(); };
+  $('#stay').onclick = () => { G.pending.shift(); save(); render(); };
+}
+
 /* ----- draft ----- */
 function draftTier() {
   const ov = overall();
   const awards = G.career.awards.length;
-  const score = ov * 0.82 + awards * 3 + G.career.w * 0.45 + G.popularity * 0.18;
+  const score = ov * 0.82 + awards * 3 + G.career.w * 0.45 + G.popularity * 0.18 + (G.colYear ? 6 + Math.min(G.colYear, 4) * 2 : 0);
   if (score >= 88) return { n: 1, txt: '1라운드 1순위', salary: 50000000, rank: 1 };
   if (score >= 81) return { n: 2, txt: '1라운드 2순위', salary: 42000000, rank: 2 };
   if (score >= 74) return { n: 3, txt: '1라운드 4순위', salary: 36000000, rank: 4 };
@@ -1386,7 +1546,8 @@ function draftTier() {
   return { n: 7, txt: '낙방', salary: 22000000, rank: 0 };
 }
 
-function draftHTML() {
+function draftHTML(ev) {
+  const draftYear = (ev && ev.data && ev.data.year) || seasonYear() + 1;
   const tier = draftTier();
   const board = [];
   const teams = PRO_TEAMS.slice().sort((a, b) => a.rating - b.rating);
@@ -1412,15 +1573,15 @@ function draftHTML() {
         : '평가가 갈리는 선수입니다. 보여줄 시간이 부족했습니다.';
 
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">2029 V-리그 신인 드래프트</div>' +
+    '<div class="evhead"><div class="evkick">' + draftYear + ' V-리그 신인 드래프트</div>' +
     '<h2>프로 <em>신인 드래프트</em></h2>' +
-    '<p>고교 3년의 기록이 지명 순위를 결정합니다.</p></div>' +
+    '<p>' + (G.colYear ? 'U-리그 ' + Math.max(1, G.colYear - 1) + '시즌 · 대학 기록까지 평가에 반영됩니다.' : '고교 3년의 기록이 지명 순위를 결정합니다.') + '</p></div>' +
     '<div class="draftboard">' + board.join('') + '</div>' +
     '<div class="kv" style="margin-top:12px">' +
     '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
-    '<div class="k"><div class="kk">고교 성적</div><div class="vv">' + G.career.w + '승 ' + G.career.l + '패</div></div>' +
+    '<div class="k"><div class="kk">' + (G.colYear ? '대학까지 성적' : '고교 성적') + '</div><div class="vv" style="font-size:16px">' + G.career.w + '승 ' + G.career.l + '패</div></div>' +
     '<div class="k"><div class="kk">수상</div><div class="vv">' + (G.career.awards.length ? G.career.awards.length + '회' : '—') + '</div></div>' +
-    '<div class="k"><div class="kk">팬 인기도</div><div class="vv">' + Math.round(G.popularity) + '</div></div>' +
+    '<div class="k"><div class="kk">출신</div><div class="vv" style="font-size:16px">' + (G.colYear ? esc(G.team.short) : esc(G.hsSchool || '고교')) + '</div></div>' +
     '</div>' +
     '<div style="text-align:center;margin-top:16px">' +
     '<div class="lbl">지명 결과</div>' +
@@ -1436,6 +1597,7 @@ function bindDraft(ev) {
   const holder = $('#draftbtn');
   holder.innerHTML = '<button class="btn" id="sign">' + (tier.rank ? '계약서에 서명' : '실업팀과 계약') + '</button>';
   $('#sign').onclick = () => {
+    const draftYear = (ev && ev.data && ev.data.year) || seasonYear() + 1;
     const teams = PRO_TEAMS.slice().sort((a, b) => a.rating - b.rating);
     let team;
     if (tier.rank > 0) {
@@ -1450,7 +1612,8 @@ function bindDraft(ev) {
     G.salary = tier.salary;
     G.stage = 'pro';
     G.proYear = 1;
-    G.age = 19;
+    G.age = Math.max(G.age, 19);
+    G.proStartYear = draftYear;
     G.yearIndex = 0;
     G.turn = 0;
     G.draft = tier.txt;
@@ -1618,9 +1781,10 @@ function careerGrade() {
 }
 
 function teamFlow() {
-  const arr = ['청람고'];
-  if (G.draft) arr.push(G.team.name);
-  if (isOverseas() || (G.team.leagueKey && LEAGUES[G.team.leagueKey])) arr.push(G.team.name);
+  const arr = [G.hsSchool || '고교'];
+  if (G.collegeName) arr.push(G.collegeName);
+  if (G.stage === 'retired' && G.team && G.team.name) arr.push(G.team.name);
+  else if (G.draft && G.team && G.team.name) arr.push(G.team.name);
   const out = [];
   arr.forEach(x => { if (out[out.length - 1] !== x) out.push(x); });
   return out.join(' → ');

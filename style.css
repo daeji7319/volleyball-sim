@@ -301,6 +301,32 @@ input{font-family:inherit}
   border-left:3px solid rgba(96,165,250,.55);background:rgba(96,165,250,.06);border-radius:0 8px 8px 0;
 }
 .hint b{color:var(--ink);font-weight:700}
+
+/* school picker (create) */
+.reroll{
+  font-size:12.5px;color:#93c5fd;border:1px solid rgba(96,165,250,.4);
+  background:rgba(96,165,250,.1);padding:6px 10px 5px;border-radius:8px;font-weight:600;
+}
+.schoolcard{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding:14px;border-radius:12px;border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(96,165,250,.12),rgba(96,165,250,.02)),var(--panel-inset);
+}
+.schoolcard b{font-family:'Black Han Sans',sans-serif;font-size:18px;letter-spacing:-.01em}
+.schoolcard span{font-size:12.5px;color:var(--dim);text-align:right;line-height:1.4}
+
+/* college picker */
+.teamlist{display:grid;gap:8px;margin-top:16px}
+.teamrow{
+  display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:10px;
+  padding:14px;border-radius:12px;border:1px solid var(--line);
+  background:linear-gradient(180deg,var(--panel-hi),#1a2434);text-align:left;
+  transition:transform .1s,border-color .18s;
+}
+.teamrow:active{transform:scale(.985)}
+.teamrow .tname{font-family:'Black Han Sans',sans-serif;font-size:16.5px;letter-spacing:-.01em;min-width:0}
+.teamrow .tag{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.teamrow .tr{font-family:'Barlow Condensed',sans-serif;font-size:19px;color:#93c5fd;font-weight:700;min-width:24px;text-align:right}
 .lg{font-family:'Barlow Condensed','Pretendard',sans-serif;font-size:11.5px;letter-spacing:.04em;font-weight:700;color:#231a02;background:var(--amber);padding:3px 6px 2px;border-radius:4px;margin-right:6px;vertical-align:1px}
 
 /* ---------- MATCH ---------- */
