@@ -4107,6 +4107,7 @@ function applyMatchResult(win) {
 }
 
 async function finishMatch() {
+  if (!M) return;
   M.over = true;
   const win = M.mySets > M.oppSets;
   renderBoard();
