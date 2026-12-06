@@ -106,12 +106,12 @@ const HS_LEAGUE_F = '고교 배구 여자부';
 const HS_TEAMS_F = [
   { name: '선명여고 배구부', short: '선명여고', rating: 58, region: '대구' },
   { name: '한봄고 배구부', short: '한봄고', rating: 57, region: '경기' },
-  { name: '일신여상 배구부', short: '일신여상', rating: 56, region: '서울' },
-  { name: '중앙여고 배구부', short: '중앙여고', rating: 55, region: '서울' },
-  { name: '전주근영여고 배구부', short: '전주근영여고', rating: 54, region: '전북' },
-  { name: '목포여상 배구부', short: '목포여상', rating: 53, region: '전남' },
-  { name: '강릉여고 배구부', short: '강릉여고', rating: 52, region: '강원' },
-  { name: '세화여고 배구부', short: '세화여고', rating: 51, region: '서울' }
+  { name: '세화여고 배구부', short: '세화여고', rating: 56, region: '서울' },
+  { name: '일신여상 배구부', short: '일신여상', rating: 54, region: '서울' },
+  { name: '중앙여고 배구부', short: '중앙여고', rating: 53, region: '서울' },
+  { name: '전주근영여고 배구부', short: '전주근영여고', rating: 52, region: '전북' },
+  { name: '목포여상 배구부', short: '목포여상', rating: 51, region: '전남' },
+  { name: '강릉여고 배구부', short: '강릉여고', rating: 50, region: '강원' }
 ];
 
 /* 대학 배구 U-리그 */
@@ -157,7 +157,7 @@ const PRO_TEAMS_F = [
   { name: 'GS칼텍스 서울 KIXX', short: 'GS칼텍스', rating: 73 },
   { name: 'IBK기업은행 알토스', short: 'IBK기업은행', rating: 72 },
   { name: '한국도로공사 하이패스', short: '한국도로공사', rating: 71 },
-  { name: '페퍼저축은행 AI페퍼스', short: '페퍼저축은행', rating: 70 }
+  { name: 'SOOP 수퍼스', short: 'SOOP', rating: 70 }
 ];
 
 /* 한국 실업배구 남자부 1부 5개 팀 (한국실업배구연맹) — V-리그와 완전히 별개 무대 */
@@ -938,6 +938,12 @@ function load() {
       g.team = { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'KR', league: proLeagueName(g.gender) };
       migrated = true;
     }
+    // 구단명 변경: 페퍼저축은행 AI페퍼스 → SOOP 수퍼스
+    if (g.team && String(g.team.name || '').indexOf('페퍼') >= 0) {
+      const t = poolOf('pro', g.gender).find(x => x.name === 'SOOP 수퍼스') || { name: 'SOOP 수퍼스', short: 'SOOP', rating: 70 };
+      g.team = { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'KR', league: proLeagueName(g.gender) };
+      migrated = true;
+    }
     // 마이그레이션 결과를 바로 저장해 두어 다시 열어도 같은 상태가 유지된다
     if (migrated) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(g)); } catch (e2) { } }
     return g;
@@ -971,10 +977,10 @@ function newGame(name, posKey, hand, school, gender) {
     v: 3, created: Date.now(),
     name: name, pos: posKey, hand: hand, gender: g, jersey: rnd(2, 27),
     age: 16, stage: 'hs', yearIndex: 1, colYear: 0, proYear: 0, turn: 0,
-    hsSchool: hsTeamByShort(school).short, proStartYear: 0,
+    hsSchool: hsTeamByShort(school, g).short, proStartYear: 0,
     stats: stats,
     fatigue: 10, injuryRisk: 3, injuryOut: 0,
-    team: hsTeamByShort(school),
+    team: hsTeamByShort(school, g),
     salary: 0, assets: 0, maxSalary: 0, popularity: 6, adapt: 100, contractYears: 0,
     nextFA: 0, military: g === 'F' ? 'na' : 'unserved', militaryLeft: 0, sangmuPrev: null,
     season: { m: 0, w: 0, pts: 0, titles: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null },
@@ -3352,37 +3358,91 @@ function bindColchoice() {
 }
 
 /* ----- draft ----- */
-function draftTier() {
+/* 신인 드래프트 팀 배정 — KOVO 방식.
+   1라운드는 하위권 구단에 확률이 높은 추첨(꼴찌 1팀이 1순위를 독식하지 않는다),
+   2라운드는 1라운드 역순, 3라운드도 같은 방식으로 이어진다.
+   그래서 고졸 지명도 1라운드 후반·2~3라운드에서는 중상위권 구단으로 흩어진다. */
+function draftFirstRoundOrder() {
+  const pool = poolOf('pro').slice().sort((a, b) => a.rating - b.rating); // 약체 → 강호
+  const out = [];
+  while (pool.length) {
+    // 남은 팀 중 약체일수록 큰 추첨 가중치 (n, n-1, … 1)
+    const total = pool.reduce((s, t, i) => s + (pool.length - i), 0);
+    let r = Math.random() * total;
+    let k = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      r -= (pool.length - i);
+      if (r <= 0) { k = i; break; }
+    }
+    out.push(pool.splice(k, 1)[0]);
+  }
+  return out;
+}
+function draftPickOrder(rounds) {
+  const first = draftFirstRoundOrder();
+  const n = first.length;
+  const picks = [];
+  for (let r = 0; r < (rounds || 3); r++) {
+    const seq = r % 2 === 0 ? first : first.slice().reverse();
+    for (let i = 0; i < seq.length; i++) {
+      picks.push({ no: r * n + i + 1, round: r + 1, slot: i + 1, team: seq[i] });
+    }
+  }
+  return picks;
+}
+/* 성적 밴드 → 지명 순위 범위. 밴드 안에서도 그날 구단 평가·경쟁자 운에 따라 순위가 갈린다. */
+const DRAFT_BANDS = [
+  { min: 88, lo: 1, hi: 2, salary: 50000000 },
+  { min: 81, lo: 2, hi: 4, salary: 42000000 },
+  { min: 74, lo: 3, hi: 7, salary: 36000000 },
+  { min: 66, lo: 6, hi: 12, salary: 30000000 },
+  { min: 58, lo: 9, hi: 16, salary: 26000000 },
+  { min: 50, lo: 13, hi: 21, salary: 24000000 }
+];
+/* 한 번 뽑은 추첨 결과를 이벤트에 남겨 화면을 다시 그려도 같은 구단이 유지된다 */
+function draftResult(ev) {
+  if (ev && ev.data && ev.data.dr) return ev.data.dr;
   const ov = overall();
   const awards = G.career.awards.length;
   const score = ov * 0.82 + awards * 3 + G.career.w * 0.45 + G.popularity * 0.18 + (G.colYear ? 6 + Math.min(G.colYear, 4) * 2 : 0);
-  if (score >= 88) return { n: 1, txt: '1라운드 1순위', salary: 50000000, rank: 1 };
-  if (score >= 81) return { n: 2, txt: '1라운드 2순위', salary: 42000000, rank: 2 };
-  if (score >= 74) return { n: 3, txt: '1라운드 4순위', salary: 36000000, rank: 4 };
-  if (score >= 66) return { n: 4, txt: '2라운드', salary: 30000000, rank: 8 };
-  if (score >= 58) return { n: 5, txt: '3라운드', salary: 26000000, rank: 13 };
-  if (score >= 50) return { n: 6, txt: '수련선수 계약', salary: 24000000, rank: 20 };
-  return { n: 7, txt: '낙방', salary: 22000000, rank: 0 };
+  const picks = draftPickOrder(3);
+  const band = DRAFT_BANDS.find(b => score >= b.min) || null;
+  let res;
+  if (!band) {
+    res = { rank: 0, round: 0, slot: 0, salary: 22000000, txt: '미지명', team: null, picks: picks };
+  } else {
+    const rank = rnd(band.lo, band.hi);
+    const p = picks[rank - 1] || picks[picks.length - 1];
+    res = {
+      rank: rank, round: p.round, slot: p.slot, salary: band.salary,
+      txt: p.round + '라운드 ' + p.slot + '순위',
+      team: { name: p.team.name, short: p.team.short, rating: p.team.rating },
+      train: p.round >= 3, picks: picks
+    };
+  }
+  if (ev && ev.data) ev.data.dr = res;
+  return res;
 }
 
 function draftHTML(ev) {
   const draftYear = (ev && ev.data && ev.data.year) || seasonYear() + 1;
-  const tier = draftTier();
+  const dr = draftResult(ev);
   const board = [];
-  const teams = poolOf('pro').slice().sort((a, b) => a.rating - b.rating);
   const names = [];
   for (let i = 0; i < 5; i++) names.push(pick(SURNAME) + givenName());
-  for (let i = 0; i < 5; i++) {
-    const pickNo = i + 1;
-    const isMe = tier.rank === pickNo;
+  for (let no = 1; no <= 5; no++) {
+    const isMe = dr.rank === no;
+    const p = dr.picks[no - 1];
     board.push('<div class="dpick' + (isMe ? ' me' : '') + '">' +
-      '<span class="dn">' + pickNo + '</span>' +
-      '<span class="dwho">' + (isMe ? esc(G.name) : names[i]) + '</span>' +
-      '<span class="dteam">' + (isMe ? teams[i].short : teams[i].short) + '</span>' +
+      '<span class="dn">' + no + '</span>' +
+      '<span class="dwho">' + (isMe ? esc(G.name) : names[no - 1]) + '</span>' +
+      '<span class="dteam">' + esc(p ? p.team.short : '—') + '</span>' +
       '</div>');
   }
-  if (tier.rank > 5) {
-    board.push('<div class="dpick me"><span class="dn">' + tier.rank + '</span><span class="dwho">' + esc(G.name) + '</span><span class="dteam">' + (tier.rank ? teams[0].short : '미지명') + '</span></div>');
+  if (dr.rank > 5) {
+    const p = dr.picks[dr.rank - 1];
+    if (dr.rank > 6) board.push('<div class="dpick" style="opacity:.45"><span class="dn">…</span><span class="dwho">' + (dr.rank - 6) + '명 더 지명</span><span class="dteam"></span></div>');
+    board.push('<div class="dpick me"><span class="dn">' + dr.rank + '</span><span class="dwho">' + esc(G.name) + '</span><span class="dteam">' + esc(p ? p.team.short : '—') + '</span></div>');
   }
 
   const ov = Math.round(overall());
@@ -3396,6 +3456,8 @@ function draftHTML(ev) {
   const missTxt = '아쉽게 지명받지 못했습니다.<br>' + (canCollege
     ? '대학 무대에서 다시 도전하거나, <b>' + esc(semiOff.name) + '</b>에서 기회를 노릴 수 있습니다.'
     : esc(semiOff.name) + '에서 다시 기회를 노립니다.');
+  const pickNote = dr.rank ? '<div class="sh-sub" style="margin-top:6px">' + esc(dr.team.name) + ' 지명' +
+    (dr.train ? ' · 수련선수 계약' : '') + '</div>' : '';
 
   return '<div class="evscreen">' +
     '<div class="evhead"><div class="evkick">' + draftYear + ' ' + proLeagueName() + ' 신인 드래프트</div>' +
@@ -3410,32 +3472,31 @@ function draftHTML(ev) {
     '</div>' +
     '<div style="text-align:center;margin-top:16px">' +
     '<div class="lbl">지명 결과</div>' +
-    '<div style="font-family:\'Black Han Sans\',sans-serif;font-size:30px;color:var(--accent);margin-top:6px">' + tier.txt + '</div>' +
-    '<div class="sh-sub" style="margin-top:8px">' + (tier.rank ? scout : missTxt) + '</div>' +
+    '<div style="font-family:\'Black Han Sans\',sans-serif;font-size:30px;color:var(--accent);margin-top:6px">' + dr.txt + '</div>' +
+    pickNote +
+    '<div class="sh-sub" style="margin-top:8px">' + (dr.rank ? scout : missTxt) + '</div>' +
     '</div>' +
     '<div id="draftbtn" style="margin-top:18px"></div>' +
     '</div>';
 }
 
 function bindDraft(ev) {
-  const tier = draftTier();
+  const dr = draftResult(ev);
   const holder = $('#draftbtn');
   const draftYear = (ev && ev.data && ev.data.year) || seasonYear() + 1;
 
   const signPro = () => {
-    const teams = poolOf('pro').slice().sort((a, b) => a.rating - b.rating);
-    const idx = tier.rank >= 8 ? 0 : Math.max(0, tier.rank - 1);
-    const team = teams[idx];
+    const team = dr.team || poolOf('pro')[0];
     G.team = { name: team.name, short: team.short, rating: team.rating, country: 'KR', leagueKey: 'KR', league: proLeagueName() };
     G.cur = 'KRW';
-    G.salary = tier.salary;
+    G.salary = dr.salary;
     G.stage = 'pro';
     G.proYear = 1;
     G.age = Math.max(G.age, 19);
     G.proStartYear = draftYear;
     G.yearIndex = 0;
     G.turn = 0;
-    G.draft = tier.txt;
+    G.draft = dr.txt;
     G.adapt = 100;
     G.contractYears = 3;
     G.nextFA = G.colYear ? 6 : 7;
@@ -3448,14 +3509,14 @@ function bindDraft(ev) {
   const signSemi = () => {
     G.team = semiTeamObj(semiTeamFor(G.name));
     G.cur = 'KRW';
-    G.salary = tier.salary;
+    G.salary = dr.salary;
     G.stage = 'pro';
     G.proYear = 1;
     G.age = Math.max(G.age, 19);
     G.proStartYear = draftYear;
     G.yearIndex = 0;
     G.turn = 0;
-    G.draft = tier.txt;
+    G.draft = dr.txt;
     G.adapt = 100;
     G.contractYears = 2;
     G.nextFA = 0;
@@ -3472,7 +3533,7 @@ function bindDraft(ev) {
     render();
   };
 
-  if (tier.rank > 0) {
+  if (dr.rank > 0) {
     holder.innerHTML = '<button class="btn" id="sign">계약서에 서명</button>';
     $('#sign').onclick = signPro;
     return;
