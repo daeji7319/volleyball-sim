@@ -3979,7 +3979,7 @@ function retireReason() {
   const peak = Math.max(G.career.peak || 0, ov);
   const drop = Math.round(peak - ov);
   const mk = reason => ({ reason: reason, drop: drop, ov: Math.round(ov), peak: Math.round(peak) });
-  if (ov <= 60) return mk('low');
+  if (ov <= 65) return mk('low');
   if (drop >= 14 && ov <= 74) return mk('drop');
   if (ov <= 66 && (G.lastPerf || 0) < 0.32 && G.proYear >= 3) return mk('slump');
   return null;
