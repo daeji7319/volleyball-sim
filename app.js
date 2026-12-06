@@ -68,7 +68,12 @@ const GROW_TIERS = [
 ];
 
 /* 컨디션이 좋을수록 확률이 조금 올라간다 (−20% ~ +40%) */
-function growLuck() { return clamp((cond() - 55) / 150, -0.2, 0.4); }
+function condLuck() { return clamp((cond() - 55) / 150, -0.2, 0.4); }
+/* 직전 시즌 성적까지 얹은 성장 확률 — 좋은 시즌을 보낸 선수는 대성공·한계 돌파가 더 자주 터진다 */
+function growLuck() {
+  const f = G ? seasonForm(G.lastSeason) : null;
+  return clamp(condLuck() + (f ? f.luck : 0), -0.35, 0.6);
+}
 function growRoll(luck) {
   const l = 1 + (luck != null ? luck : growLuck());
   const aw = GROW_TIERS[0].p * l;
@@ -87,6 +92,37 @@ function growOddsText() {
   const l = 1 + growLuck();
   return '✨ 대성공 ' + Math.round(GROW_TIERS[1].p * l * 100) + '% · 🔥 한계 돌파 ' + Math.round(GROW_TIERS[0].p * l * 100) + '%';
 }
+
+/* 직전 시즌 성적 → 성장 계수.
+   개인 활약도(perf)가 성장 폭을 정하고, 팀 순위·포스트시즌 결과는 보조로만 얹는다.
+   시즌 기록이 없는 데뷔 시즌(null)은 기존 기본 성장 흐름을 그대로 쓴다. */
+function seasonForm(x) {
+  if (!x || x.perf == null) return null;
+  const perf = clamp(x.perf, 0, 1);
+  const personal = 0.5 + perf * 1.15;               // 0.50 ~ 1.65 — 개인 성적이 1순위, 폭도 크다
+  let team = 1;
+  if (x.teams > 1 && x.rank > 0) {
+    const rel = 1 - (x.rank - 1) / (x.teams - 1);   // 1위 1 … 최하위 0
+    team = 0.92 + rel * 0.12;                       // 0.92 ~ 1.04 — 보조 계수
+  }
+  if (x.poTxt === '우승') team += 0.05;
+  else if (x.poTxt === '탈락') team -= 0.02;
+  const mult = clamp(personal * team, 0.35, 1.85);
+  return {
+    perf: perf, rank: x.rank || 0, teams: x.teams || 0, poTxt: x.poTxt || '',
+    personal: personal, team: team, mult: mult,
+    luck: clamp((mult - 1) * 0.5, -0.25, 0.3),
+    grade: perf >= 0.7 ? '최정상급 활약' : perf >= 0.55 ? '준수한 활약' : perf >= 0.4 ? '무난한 활약' : perf >= 0.25 ? '아쉬운 활약' : '부진한 시즌',
+    up: mult >= 1.12 ? 'up' : mult < 0.9 ? 'down' : ''
+  };
+}
+function formTeamText(f) {
+  if (!f) return '';
+  const rankTxt = f.rank && f.teams ? '팀 ' + f.rank + '위' : '';
+  const poTxt = f.poTxt === '우승' ? '우승' : f.poTxt === '탈락' ? '포스트시즌 탈락' : '';
+  return [rankTxt, poTxt].filter(Boolean).join(' · ') || '팀 성적 없음';
+}
+function formMultText(f) { return (f ? Math.round(f.mult * 100) / 100 : 1).toFixed(2) + '배'; }
 
 /* 고교 배구 명문 (남자부) */
 const HS_TEAMS = [
@@ -616,16 +652,29 @@ function applySeasonResult(res) {
   G.fatigue = clamp(G.fatigue + res.my.m * 0.55 + rnd(-2, 2), 0, 100);
   G.injuryRisk = clamp(G.injuryRisk + res.my.m * 0.5, 0, 100);
 
-  // 시즌을 뛰며 핵심 능력치가 성장 — 확률로 대성공·한계 돌파가 터진다
+  // 시즌을 뛰며 핵심 능력치가 성장 — 방금 마친 시즌의 성적이 성장 폭을 정한다.
+  // 개인 활약도가 1순위, 팀 순위·포스트시즌이 2순위. 데뷔 시즌(직전 기록 없음)은 기본 성장 그대로.
+  const seasonPerfNow = perfScore();
+  const form = G.lastSeason
+    ? seasonForm({ perf: seasonPerfNow, rank: res.rank, teams: res.rows.length, poTxt: '' })
+    : null;
   const pool = POS[G.pos].keys.concat(['stamina', 'mental']);
-  const tier = growRoll();
-  for (let i = 0; i < 4; i++) {
+  const tier = growRoll(clamp(condLuck() + (form ? form.luck : 0), -0.35, 0.6));
+  // 성장하는 능력치 개수도 성적을 따라간다 — 잘한 시즌은 더 많이, 부진한 시즌은 더 적게
+  const picks = form ? (form.mult >= 1.35 ? 6 : form.mult >= 1.08 ? 5 : form.mult < 0.8 ? 2 : 4) : 4;
+  const growLog = [];
+  for (let i = 0; i < picks; i++) {
     const k = pick(pool);
     const dim = clamp(1 - (G.stats[k] - 70) / 55, 0.25, 1);
     if (G.stats[k] >= GROW_CAP) continue;
-    const add = growAdd(1, 3, tier, 1, dim);
-    if (add) G.stats[k] = clamp(G.stats[k] + add, 1, GROW_CAP);
+    const add = growAdd(1, 3, tier, form ? form.mult : 1, dim);
+    if (!add) continue;
+    G.stats[k] = clamp(G.stats[k] + add, 1, GROW_CAP);
+    const hit = growLog.filter(x => x.k === k)[0];
+    if (hit) hit.add += add; else growLog.push({ k: k, add: add });
   }
+  G.season.growLog = growLog;
+  G.season.growForm = form;
 
   const gain = Math.round(clamp((res.my.w / Math.max(1, res.my.m)) * 7 + (res.recScore || res.rec.pts) / 130, 0, 12));
   if (gain) G.popularity = clamp(G.popularity + gain, 0, 100);
@@ -920,6 +969,7 @@ function load() {
     if (g.sangmuPrev === undefined) g.sangmuPrev = null;
     if (g.nextFA == null) g.nextFA = g.stage === 'pro' ? Math.max(g.colYear ? 6 : 7, (g.proYear || 1) + 1) : 0;
     if (g.lastPerf == null) g.lastPerf = 0;
+    if (g.lastSeason === undefined) g.lastSeason = null;   // 직전 시즌 성적 → 다음 시즌 성장 계수
     if (g.aging === undefined) g.aging = null;
     // older saves: 실업 무대인데 가상 구단이나 V-리그 프로 구단이 들어간 경우 -> 실제 실업팀
     if (g.stage === 'semi') { g.stage = 'pro'; migrated = true; }
@@ -990,7 +1040,7 @@ function newGame(name, posKey, hand, school, gender) {
     draft: null, pending: [], transferYear: 0,
     clutchStat: { n: 0, w: 0 },
     bestSeason: 0,
-    retireNote: '', lastPerf: 0, aging: null
+    retireNote: '', lastPerf: 0, lastSeason: null, aging: null
   };
 }
 
@@ -1068,6 +1118,10 @@ function perfScore() {
     pt = clamp(s.pts / (s.m * 11), 0, 1);
   }
   return clamp(wr * 0.44 + ov * 0.44 + pt * 0.12, 0, 1);
+}
+function perfGrade(p) {
+  const v = clamp(p == null ? 0 : p, 0, 1);
+  return v >= 0.7 ? '최정상급' : v >= 0.55 ? '준수' : v >= 0.4 ? '무난' : v >= 0.25 ? '아쉬움' : '부진';
 }
 function winRate() {
   const c = G.career;
@@ -1164,6 +1218,11 @@ function endOfYear() {
     : po.champion ? '우승'
       : po.eliminated ? '탈락'
         : '진행 중';
+  // 다음 시즌 훈련·성장이 이번 시즌 성적을 그대로 이어받도록 남긴다
+  G.lastSeason = {
+    year: seasonYear(), perf: perf,
+    rank: lg ? lg.rank : 0, teams: lg ? lg.rows.length : 0, poTxt: poTxt
+  };
   const summary = {
     year: seasonYear(),
     age: G.age,
@@ -1198,6 +1257,8 @@ function endOfYear() {
     lgL: lg ? lg.my.l : 0,
     lgPts: lg ? lg.my.pts : 0,
     atkPct: lg ? lg.atkPct : 0,
+    growth: G.season.growLog || [],
+    growForm: G.season.growForm || null,
     poTxt: poTxt
   };
 
@@ -1456,7 +1517,7 @@ function faHTML(ev) {
     '<p>계약이 만료되었습니다. 이적할 구단을 고르거나<br>친정팀과 다시 계약할 수 있습니다.</p></div>' +
     '<div class="kv">' +
     '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
-    '<div class="k"><div class="kk">직전 시즌</div><div class="vv">' + Math.round((G.lastPerf || 0) * 100) + '</div></div>' +
+    '<div class="k"><div class="kk">직전 시즌</div><div class="vv" style="font-size:16px">' + perfGrade(G.lastPerf) + '</div></div>' +
     '<div class="k"><div class="kk">나이</div><div class="vv">만 ' + G.age + '세</div></div>' +
     '<div class="k"><div class="kk">오퍼</div><div class="vv">' + offers.length + '곳</div></div>' +
     '</div>' +
@@ -2261,7 +2322,7 @@ function hubHTML() {
     (poLive ? poSection + lgSection : lgSection + poSection) +
 
     '<div class="section">' +
-    '<div class="sec-head"><h2>능력치</h2><div class="ov"><b>' + ov + '</b> / ' + GROW_CAP + ' 종합</div></div>' +
+    '<div class="sec-head"><h2>능력치</h2><div class="ov"><b>' + ov + '</b> 종합</div></div>' +
     '<div class="stats">' + statRows + '</div>' +
     '</div>' +
 
@@ -2444,6 +2505,8 @@ function runLeague() {
     UI.screen = 'league';
     save();
     render();
+    const grew = G.season.growLog || [];
+    if (grew.length) toast('시즌 성적 반영 성장 · ' + grew.map(g => STATS.find(s => s.k === g.k).n + ' +' + g.add).join(' · '));
   }, 480);
 }
 
@@ -2505,18 +2568,21 @@ function trainGroups() {
 function openTrain() {
   const gs = trainGroups();
   const eff = G.fatigue > 65 ? 0.55 : G.fatigue > 40 ? 0.8 : 1;
+  const form = seasonForm(G.lastSeason);
+  const total = eff * (form ? form.mult : 1);
   const el = document.createElement('div');
   el.className = 'sheet-wrap';
   el.innerHTML = '<div class="sheet"><div class="grab"></div>' +
     '<div class="sh-title">' + POS[G.pos].name + ' 맞춤 훈련</div>' +
     '<div class="sh-sub">' + POS[G.pos].code + ' 전용 훈련 세트입니다. 이번 시즌 집중할 훈련을 고르세요.' +
     (eff < 1 ? ' <b style="color:var(--amber)">현재 성장 효율 ' + Math.round(eff * 100) + '%</b>' : '') +
-    '<br><b style="color:var(--amber)">' + growOddsText() + '</b> · 최대 ' + GROW_CAP + '</div>' +
+    (form ? '<br><b style="color:' + (form.up === 'down' ? 'var(--danger)' : 'var(--mint)') + '">지난 시즌 ' + form.grade + ' · ' + formTeamText(form) + '</b> → 성장 ' + formMultText(form) : '') +
+    '<br><b style="color:var(--amber)">' + growOddsText() + '</b></div>' +
     '<div class="sh-body">' + gs.map((g, i) => {
       const keys = Object.keys(g.stats);
       const preview = keys.map(k => {
         const s = STATS.find(x => x.k === k);
-        return s.n + ' +' + Math.round(g.stats[k][0] * eff) + '~' + Math.round(g.stats[k][1] * eff);
+        return s.n + ' +' + Math.round(g.stats[k][0] * total) + '~' + Math.round(g.stats[k][1] * total);
       }).join(' · ');
       return '<button class="act" style="width:100%;margin-bottom:8px" data-g="' + i + '">' +
         '<div class="at">' + g.name + '</div><div class="as">' + g.desc + '<br>' + preview + ' · 피로 +' + g.fat + '</div></button>';
@@ -2536,13 +2602,15 @@ async function doTrain(g, eff) {
   UI.busy = true;
   const gains = [];
   let any = false;
+  const form = seasonForm(G.lastSeason);
+  const mult = form ? form.mult : 1;
   // 훈련 한 번에 한 번 굴린다 — 터지면 이번 훈련의 모든 능력치에 배수가 붙는다
   const tier = growRoll();
   Object.keys(g.stats).forEach(k => {
     const lo = g.stats[k][0], hi = g.stats[k][1];
     if (hi <= 0) return;
     const dim = clamp(1 - (G.stats[k] - 70) / 55, 0.25, 1);
-    let add = growAdd(lo, hi, tier, eff, dim);
+    let add = growAdd(lo, hi, tier, eff * mult, dim);
     if (G.stats[k] >= GROW_CAP) add = 0;
     if (add > 0) {
       G.stats[k] = clamp(G.stats[k] + add, 1, GROW_CAP);
@@ -2558,7 +2626,8 @@ async function doTrain(g, eff) {
     gains.push(row('왼손 서브 감각', '+1', 'gold'));
   }
   gains.push(row('피로도', '+' + g.fat, 'down'));
-  if (!any) gains.unshift(row('성장', '한계에 가깝습니다 (' + GROW_CAP + ')', 'down'));
+  if (form) gains.push('<div class="rrow wrap"><span class="rk">지난 시즌</span><span class="rv ' + (form.up || '') + '">' + form.grade + ' · ' + formTeamText(form) + ' → 성장 ' + formMultText(form) + '</span></div>');
+  if (!any) gains.unshift(row('성장', '한계에 가깝습니다', 'down'));
   else if (tier.id !== 'normal') gains.unshift(row('훈련 결과', tier.emoji + ' ' + tier.label + '!', tier.cls));
   save();
   UI.busy = false;
@@ -3242,6 +3311,10 @@ function seasonHTML(d) {
     (d.aging ? '<div class="rrow wrap"><span class="rk">에이징 커브</span><span class="rv down">' + d.agingText + '</span></div>' : '') +
     (d.lgName ? row('정규리그', d.lgRank + '위 / ' + d.lgTeams + '팀 · ' + d.lgW + '승 ' + d.lgL + '패 · ' + d.lgPts + '승점', d.lgRank <= 4 ? 'up' : '') : '') +
     (d.lgName ? row('포스트시즌', d.poTxt, d.poTxt === '우승' ? 'gold' : d.poTxt === '탈락' ? 'down' : '') : '') +
+    (d.growth && d.growth.length ? '<div class="rrow wrap"><span class="rk">성장</span><span class="rv up">' + d.growth.map(g => STATS.find(s => s.k === g.k).n + ' +' + g.add).join(' · ') + '</span></div>' : '') +
+    (d.growForm
+      ? '<div class="rrow wrap"><span class="rk">성장 기준</span><span class="rv ' + (d.growForm.up || '') + '">' + d.growForm.grade + ' · ' + formTeamText(d.growForm) + ' → 성장 ' + formMultText(d.growForm) + '</span></div>'
+      : (d.lgName ? '<div class="rrow wrap"><span class="rk">성장 기준</span><span class="rv">기본 성장 흐름</span></div>' : '')) +
     row('경기', d.m + '경기 ' + d.w + '승 ' + (d.m - d.w) + '패') +
     (d.isL
       ? row('리시브 효율', d.recvEff + '%') + row('리시브 정확', d.rcvOk + '개') + row('디그 성공', d.digs + '개') + row('디그/수비 성공률', d.digPct + '%')
@@ -3743,7 +3816,7 @@ function retireOfferHTML(d) {
     '<div class="k"><div class="kk">나이</div><div class="vv">만 ' + G.age + '세</div></div>' +
     '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
     '<div class="k"><div class="kk">전성기 대비</div><div class="vv" style="font-size:16px;color:var(--danger)">−' + Math.max(0, peak - ov) + '</div></div>' +
-    '<div class="k"><div class="kk">지난 시즌 평가</div><div class="vv" style="font-size:16px">' + Math.round((G.lastPerf || 0) * 100) + '</div></div>' +
+    '<div class="k"><div class="kk">지난 시즌 평가</div><div class="vv" style="font-size:16px">' + perfGrade(G.lastPerf) + '</div></div>' +
     '</div>' +
     '<div class="hint" style="margin-top:14px"><b>현역 연장</b>을 택하면 다른 구단의 영입 제안을 찾습니다. V-리그 타 구단·실업팀, 해외 리그 구단이 부르면 계속 뛰고, <b>아무 팀도 제안하지 않으면 현역에서 물러납니다.</b></div>' +
     '<div style="margin-top:18px">' +
