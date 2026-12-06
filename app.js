@@ -640,6 +640,15 @@ function load() {
     if (!g.career) g.career = { m: 0, w: 0, l: 0, pts: 0, awards: [], peak: 0 };
     if (!g.career.awards) g.career.awards = [];
     let migrated = false;
+    // v1 세이브: 34세/10년 고정 은퇴가 걸려 있던 진행을 새 규칙(만 45세 상한)으로 이어서 뛴다
+    if ((g.v || 1) < 2) {
+      if (g.pending) g.pending = g.pending.filter(p => p.type !== 'retire');
+      g.v = 2;
+      migrated = true;
+    }
+    if (g.retireNote == null) g.retireNote = '';
+    if (g.lastPerf == null) g.lastPerf = 0;
+    if (g.aging === undefined) g.aging = null;
     // older saves: 실업 무대인데 가상 구단이나 V-리그 프로 구단이 들어간 경우 -> 실제 실업팀
     if (g.stage === 'semi') { g.stage = 'pro'; migrated = true; }
     const semiSave = g.stage === 'pro' && g.team &&
@@ -683,7 +692,7 @@ function newGame(name, posKey, hand, school) {
     stats.mental = clamp(stats.mental + 1, 1, 99);
   }
   return {
-    v: 1, created: Date.now(),
+    v: 2, created: Date.now(),
     name: name, pos: posKey, hand: hand, jersey: rnd(2, 27),
     age: 16, stage: 'hs', yearIndex: 1, colYear: 0, proYear: 0, turn: 0,
     hsSchool: hsTeamByShort(school).short, proStartYear: 0,
@@ -697,7 +706,8 @@ function newGame(name, posKey, hand, school) {
     national: false, nationalGames: 0,
     draft: null, pending: [], transferYear: 0,
     clutchStat: { n: 0, w: 0 },
-    bestSeason: 0
+    bestSeason: 0,
+    retireNote: '', lastPerf: 0, aging: null
   };
 }
 
@@ -820,7 +830,12 @@ function endOfYear() {
 
   const bestNow = perf;
   if (bestNow > (G.bestSeason || 0)) G.bestSeason = bestNow;
-  if (overall() > G.career.peak) G.career.peak = overall();
+  const ovBefore = Math.round(overall());
+  if (ovBefore > G.career.peak) G.career.peak = ovBefore;
+  G.lastPerf = perf;
+  // 33세 이후 에이징 커브 — 신체 능력은 빠르게, 수비·토스/멘탈은 완만하게
+  const aging = isPro ? applyAging(G.age) : null;
+  const ovAfter = Math.round(overall());
 
   const lg = G.season.lg, po = G.season.po;
   const poTxt = !po || !po.rounds || !po.rounds.length ? '진출 실패'
@@ -829,6 +844,11 @@ function endOfYear() {
         : '진행 중';
   const summary = {
     year: seasonYear(),
+    age: G.age,
+    aging: aging,
+    agingText: aging ? agingText(aging) : '',
+    ovBefore: ovBefore,
+    ovAfter: ovAfter,
     stage: G.stage,
     yearIndex: G.yearIndex,
     colYear: G.colYear,
@@ -870,17 +890,128 @@ function endOfYear() {
       pushPending({ type: 'colchoice' });
     }
   } else {
-    if (G.proYear >= 10 || G.age >= 34) {
-      pushPending({ type: 'retire' });
+    const rr = retireReason();
+    if (G.age >= 45) {
+      // 만 45세 상한 — 등록 가능한 마지막 시즌을 마치고 은퇴
+      pushPending({ type: 'retire', data: { note: '만 45세 · 선수 등록 상한에 도달해 현역에서 물러납니다.' } });
+    } else if (rr) {
+      pushPending({ type: 'retireOffer', data: rr });
     } else {
       G.proYear++;
       G.age++;
       contractUpdate(perf, summary);
       maybeNational();
-      maybeCallup(perf);
+      maybeCallup(perf, summary);
       maybeTransfer(perf);
     }
   }
+}
+
+/* ------------------------------ aging & retirement ------------------------ */
+const AGING_START = 33;
+const AGE_CAP = 45;
+const AGING_PHYS = ['spike', 'block', 'stamina', 'serve'];
+const AGING_TECH = ['receive', 'mental'];
+
+/* 나이에 따른 하락 계수: 33~35 완만, 36~38 뚜렷, 39~41 빠름, 42~45 급격 */
+function agingFactor(age) {
+  if (age < AGING_START) return 0;
+  if (age <= 35) return 1.35;
+  if (age <= 38) return 1.9;
+  if (age <= 41) return 2.5;
+  return 3.4;
+}
+
+/* 시즌 결산 시 호출 — 신체 스탯은 크게, 수비·토스/멘탈은 완만하게 하락 */
+function applyAging(age) {
+  const f = agingFactor(age);
+  if (!f) return null;
+  const deltas = {};
+  AGING_PHYS.forEach(k => {
+    const w = k === 'serve' ? 0.7 : k === 'spike' ? 0.9 : 1;
+    let d = Math.round(f * w * (0.55 + Math.random() * 0.75));
+    if (d < 1) d = 1;
+    deltas[k] = -d;
+  });
+  AGING_TECH.forEach(k => {
+    let d = Math.round(f * 0.45 * (0.4 + Math.random() * 0.9));
+    if (age >= 40 && d < 1) d = 1;
+    if (d > 0) deltas[k] = -d;
+  });
+  Object.keys(deltas).forEach(k => {
+    G.stats[k] = clamp(G.stats[k] + deltas[k], 15, 99);
+  });
+  G.aging = { age: age, deltas: deltas, factor: f, year: seasonYear() };
+  return G.aging;
+}
+
+function agingText(a) {
+  if (!a || !a.deltas) return '';
+  const parts = [];
+  AGING_PHYS.concat(AGING_TECH).forEach(k => {
+    if (a.deltas[k]) parts.push(STATS.find(s => s.k === k).n + ' ' + a.deltas[k]);
+  });
+  return parts.join(' · ');
+}
+
+/* 34세 이상 + 기량 하락/저조한 활약이면 구단이 은퇴를 권유 */
+function retireReason() {
+  if (G.stage !== 'pro') return null;
+  if (G.age < 34) return null;
+  const ov = overall();
+  const peak = Math.max(G.career.peak || 0, ov);
+  const drop = Math.round(peak - ov);
+  if (ov <= 58) return { reason: 'low', drop: drop, ov: Math.round(ov), peak: Math.round(peak) };
+  if (drop >= 12) return { reason: 'drop', drop: drop, ov: Math.round(ov), peak: Math.round(peak) };
+  if (G.age >= 38 && drop >= 6) return { reason: 'age', drop: drop, ov: Math.round(ov), peak: Math.round(peak) };
+  if (G.age >= 36 && (G.lastPerf || 0) < 0.38) return { reason: 'slump', drop: drop, ov: Math.round(ov), peak: Math.round(peak) };
+  return null;
+}
+
+function veteranSalary(ov, kind) {
+  const base = G.salary || 30000000;
+  if (kind === 'pro') {
+    const s = Math.max(base * 0.72, ov * 1000000 * 0.75);
+    return Math.min(120000000, Math.max(24000000, Math.round(s / 1000000) * 1000000));
+  }
+  const s = Math.min(base * 0.4, 45000000);
+  return Math.max(16000000, Math.round(s / 1000000) * 1000000);
+}
+
+/* 현역 연장 시 받을 수 있는 타 구단 영입 제안 — 기량·나이에 따라 갈린다 */
+function veteranOffers() {
+  const ov = overall();
+  const perf = G.lastPerf || 0;
+  const out = [];
+  if (ov >= 66 && G.age <= 43 && perf >= 0.35) {
+    const pool = PRO_TEAMS.filter(t => t.name !== G.team.name).sort((a, b) => a.rating - b.rating);
+    if (pool.length) {
+      const team = pool[ov >= 74 ? Math.min(2, pool.length - 1) : 0];
+      out.push({
+        kind: 'pro', team: team, leagueLabel: 'V-리그',
+        teamObj: { name: team.name, short: team.short, rating: team.rating, country: 'KR', leagueKey: 'KR', league: 'V-리그' },
+        salary: veteranSalary(ov, 'pro')
+      });
+    }
+  }
+  if (ov >= 48 && G.age <= 44 && perf >= 0.28) {
+    const pool = SEMI_TEAMS.filter(t => t.name !== G.team.name).sort((a, b) => a.rating - b.rating);
+    const team = pool[0] || SEMI_TEAMS.find(t => t.name !== G.team.name) || SEMI_TEAMS[0];
+    out.push({
+      kind: 'semi', team: team, leagueLabel: '실업', teamObj: semiTeamObj(team),
+      salary: veteranSalary(ov, 'semi')
+    });
+  }
+  return out;
+}
+
+function retireNow(note) {
+  G.retireNote = note || '';
+  G.stage = 'retired';
+  G.pending = [];
+  save();
+  UI.screen = 'hub';
+  render();
 }
 
 function contractUpdate(perf, summary) {
@@ -908,12 +1039,39 @@ function maybeNational() {
   }
 }
 
-function maybeCallup(perf) {
+function maybeCallup(perf, sm) {
   if (!isSemi()) return;
   if (G.pending.some(p => p.type === 'callup')) return;
-  if (overall() >= 62 && perf >= 0.42) {
+  const ov = overall();
+  const rank = (sm && sm.lgRank) || 0;
+  const nTeams = (sm && sm.lgTeams) || 0;
+  const top3 = nTeams > 0 && rank >= 1 && rank <= 3;
+  const champ = !!(sm && sm.poTxt === '우승');
+  const awarded = !!(sm && sm.awards && sm.awards.length);
+  let p = 0;
+  // OVR 하한을 55까지 내리고, 상위권·우승·수상·활약으로 확률을 더한다
+  if (ov >= 70) p = 0.92;
+  else if (ov >= 66) p = 0.82;
+  else if (ov >= 62) p = 0.68;
+  else if (ov >= 58) p = 0.52;
+  else if (ov >= 55) p = 0.35;
+  else if (champ && ov >= 48) p = 0.3;
+  else if (top3 && ov >= 50) p = 0.22;
+  if (p > 0) {
+    if (top3) p += 0.12;
+    if (champ) p += 0.2;
+    if (awarded) p += 0.1;
+    if (perf >= 0.6) p += 0.08;
+    if (G.age >= 31) p -= 0.08;
+    p = clamp(p, 0, 0.96);
+  }
+  if (p > 0 && Math.random() < p) {
     const teams = PRO_TEAMS.slice().sort((a, b) => a.rating - b.rating);
-    pushPending({ type: 'callup', data: { team: teams[0], salary: Math.max(30000000, G.salary) } });
+    const pool = ov >= 72 ? teams.slice(-3) : teams.slice(0, 4);
+    const team = pool[Math.floor(Math.random() * pool.length)];
+    const want = Math.max(G.salary || 30000000, ov >= 72 ? 60000000 : 36000000);
+    const salary = Math.max(30000000, Math.round(want / 1000000) * 1000000);
+    pushPending({ type: 'callup', data: { team: team, salary: salary } });
   }
 }
 
@@ -1222,7 +1380,8 @@ function hubHTML() {
     (ovs ? '<span class="badge ovs">' + L.key + ' · ' + L.name + '</span>' : '') +
     (G.national ? '<span class="badge ovs">국가대표</span>' : '') +
     '</div>' +
-    '<div class="teamline"><b>' + esc(G.team.name) + '</b> · ' + stageName() + '</div>' +
+    '<div class="teamline"><b>' + esc(G.team.name) + '</b> · ' + stageName() +
+    '<span class="agelbl' + (G.age >= 33 ? ' vet' : '') + '">만 ' + G.age + '세</span></div>' +
     '</div></div>' +
     '<div class="gauges">' +
     '<div class="gauge"><div class="gl"><span class="lbl">컨디션</span><span class="gv" style="color:' + condColor + '">' + c + '</span></div>' +
@@ -1421,21 +1580,43 @@ function startPostMatch() {
 }
 
 /* --------------------------------- actions -------------------------------- */
+/* 포지션별 전용 훈련 세트 — 세터·리베로·공격수·미들블로커가 서로 다른 메뉴를 받는다 */
+const TRAIN_SETS = {
+  OH: [
+    { id: 'spike', name: '스파이크 결정력', desc: '오픈 · 후위 공격 마무리', stats: { spike: [3, 5], stamina: [0, 1] }, fat: 15 },
+    { id: 'recv', name: '리시브 · 수비', desc: '강서브 받아내기 · 코트 커버', stats: { receive: [2, 4], stamina: [0, 2] }, fat: 13 },
+    { id: 'srv', name: '서브 · 백어택', desc: '서브 압박 · 후위 공격 가담', stats: { serve: [2, 4], spike: [0, 2] }, fat: 12 },
+    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [2, 4], mental: [1, 2] }, fat: 11 }
+  ],
+  OP: [
+    { id: 'spike', name: '아포짓 강타', desc: '오른쪽에서 내려찍는 결정타', stats: { spike: [3, 5], serve: [0, 2] }, fat: 15 },
+    { id: 'blk', name: '블로킹 · 높이', desc: '상대 오픈 공격 차단', stats: { block: [2, 4], stamina: [0, 2] }, fat: 13 },
+    { id: 'srv', name: '서브 · 파이프', desc: '강서브 · 후위 공격', stats: { serve: [2, 4], spike: [0, 2] }, fat: 12 },
+    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [2, 4], mental: [1, 2] }, fat: 11 }
+  ],
+  MB: [
+    { id: 'quick', name: '속공 타이밍', desc: '세터와 호흡 · 빠른 공격', stats: { spike: [2, 4], mental: [1, 2] }, fat: 14 },
+    { id: 'blk', name: '블로킹 벽', desc: '리드 · 이동 블로킹', stats: { block: [3, 5], stamina: [0, 2] }, fat: 14 },
+    { id: 'srv', name: '서브 · 위치선정', desc: '짧은 서브 · 네트 플레이', stats: { serve: [2, 3], block: [0, 2] }, fat: 11 },
+    { id: 'phy', name: '점프 · 체력', desc: '높이를 지키는 점프 근력', stats: { stamina: [2, 4], block: [0, 2] }, fat: 12 }
+  ],
+  S: [
+    { id: 'toss', name: '토스 정밀도', desc: '공격수 손끝에 맞는 토스', stats: { mental: [3, 5], receive: [0, 2] }, fat: 12 },
+    { id: 'tact', name: '경기 운영 · 전술', desc: '상대 블로킹 읽기 · 조율', stats: { mental: [2, 4], serve: [0, 2] }, fat: 10 },
+    { id: 'blk', name: '블로킹 · 서브', desc: '네트 앞 가담 · 서브 압박', stats: { block: [2, 4], serve: [1, 3] }, fat: 13 },
+    { id: 'phy', name: '민첩성 · 체력', desc: '빠른 발과 풀세트 지구력', stats: { stamina: [2, 4], mental: [0, 2] }, fat: 11 }
+  ],
+  L: [
+    { id: 'recv', name: '서브 리시브', desc: '강서브를 정면으로 받아내기', stats: { receive: [3, 5], mental: [0, 2] }, fat: 13 },
+    { id: 'dig', name: '디그 · 수비 커버', desc: '몸을 날리는 수비 · 커버', stats: { receive: [2, 4], stamina: [1, 3] }, fat: 14 },
+    { id: 'lead', name: '리딩 · 민첩성', desc: '수비 대형 지휘 · 순발력', stats: { mental: [2, 4], stamina: [1, 2] }, fat: 10 },
+    { id: 'phy', name: '체력 · 스텝', desc: '끝까지 따라가는 발놀림', stats: { stamina: [2, 4], receive: [0, 2] }, fat: 11 }
+  ]
+};
+
 function trainGroups() {
-  return [
-    {
-      id: 'atk', name: '공격 훈련', desc: '스파이크 집중 + 서브 감각', stats: { spike: [3, 5], serve: [0, 2] }, fat: 15
-    },
-    {
-      id: 'def', name: '수비 훈련', desc: '리시브 · 블로킹 집중', stats: { receive: [3, 5], block: [1, 2] }, fat: 13
-    },
-    {
-      id: 'srv', name: '서브 훈련', desc: '서브 정확도 + 멘탈', stats: { serve: [3, 5], mental: [0, 2] }, fat: 12
-    },
-    {
-      id: 'phy', name: '피지컬 훈련', desc: '체력 · 블로킹 강화', stats: { stamina: [3, 5], block: [0, 2] }, fat: 11
-    }
-  ];
+  const set = TRAIN_SETS[G.pos] || TRAIN_SETS.OH;
+  return set.map(g => ({ id: g.id, name: g.name, desc: g.desc, stats: g.stats, fat: g.fat }));
 }
 
 function openTrain() {
@@ -1444,8 +1625,8 @@ function openTrain() {
   const el = document.createElement('div');
   el.className = 'sheet-wrap';
   el.innerHTML = '<div class="sheet"><div class="grab"></div>' +
-    '<div class="sh-title">개인 훈련</div>' +
-    '<div class="sh-sub">이번 시즌 집중할 훈련을 고르세요. 피로가 높으면 성장이 줄어듭니다.' +
+    '<div class="sh-title">' + POS[G.pos].name + ' 맞춤 훈련</div>' +
+    '<div class="sh-sub">' + POS[G.pos].code + ' 전용 훈련 세트입니다. 이번 시즌 집중할 훈련을 고르세요.' +
     (eff < 1 ? ' <b style="color:var(--amber)">현재 성장 효율 ' + Math.round(eff * 100) + '%</b>' : '') + '</div>' +
     '<div class="sh-body">' + gs.map((g, i) => {
       const keys = Object.keys(g.stats);
@@ -1454,7 +1635,7 @@ function openTrain() {
         return s.n + ' +' + Math.round(g.stats[k][0] * eff) + '~' + Math.round(g.stats[k][1] * eff);
       }).join(' · ');
       return '<button class="act" style="width:100%;margin-bottom:8px" data-g="' + i + '">' +
-        '<div class="at">' + g.name + '</div><div class="as">' + preview + ' · 피로 +' + g.fat + '</div></button>';
+        '<div class="at">' + g.name + '</div><div class="as">' + g.desc + '<br>' + preview + ' · 피로 +' + g.fat + '</div></button>';
     }).join('') + '</div>' +
     '<button class="btn ghost" id="cancel">취소</button></div>';
   document.body.appendChild(el);
@@ -1486,7 +1667,7 @@ async function doTrain(g, eff) {
   G.fatigue = clamp(G.fatigue + g.fat, 0, 100);
   G.injuryRisk = clamp(G.injuryRisk + (g.id === 'phy' ? 5 : 3), 0, 100);
   G.season.prep.train = (G.season.prep.train || 0) + 1;
-  if (g.id === 'atk' && G.hand === 'L' && Math.random() < 0.25) {
+  if (G.hand === 'L' && g.stats.serve && Math.random() < 0.25) {
     G.stats.serve = clamp(G.stats.serve + 1, 1, 99);
     gains.push(row('왼손 서브 감각', '+1', 'gold'));
   }
@@ -2053,7 +2234,14 @@ function renderPending() {
   if (ev.type === 'transfer') { app.innerHTML = transferHTML(ev.data); bindTransfer(ev); return; }
   if (ev.type === 'callup') { app.innerHTML = callupHTML(ev.data); bindCallup(ev); return; }
   if (ev.type === 'national') { app.innerHTML = nationalHTML(); bindNational(ev); return; }
-  if (ev.type === 'retire') { app.innerHTML = retireHTML(); bindRetire(); return; }
+  if (ev.type === 'retireOffer') { app.innerHTML = retireOfferHTML(ev.data); bindRetireOffer(ev); return; }
+  if (ev.type === 'veteranOffer') { app.innerHTML = veteranOfferHTML(ev.data.offers); bindVeteranOffer(ev); return; }
+  if (ev.type === 'retire') {
+    const note = (ev.data && ev.data.note) || '';
+    G.pending.shift();
+    retireNow(note);
+    return;
+  }
   G.pending.shift(); save(); render();
 }
 
@@ -2063,6 +2251,9 @@ function seasonHTML(d) {
     : d.stage === 'college' ? ('대학 ' + (d.colYear || 1) + '년차')
       : ('고' + d.yearIndex);
   const rows =
+    (d.age != null ? row('나이', '만 ' + d.age + '세') : '') +
+    (d.aging ? row('종합 능력', d.ovBefore + ' → ' + d.ovAfter + ' (−' + (d.ovBefore - d.ovAfter) + ')', 'down') : '') +
+    (d.aging ? '<div class="rrow wrap"><span class="rk">에이징 커브</span><span class="rv down">' + d.agingText + '</span></div>' : '') +
     (d.lgName ? row('정규리그', d.lgRank + '위 / ' + d.lgTeams + '팀 · ' + d.lgW + '승 ' + d.lgL + '패 · ' + d.lgPts + '승점', d.lgRank <= 4 ? 'up' : '') : '') +
     (d.lgName ? row('포스트시즌', d.poTxt, d.poTxt === '우승' ? 'gold' : d.poTxt === '탈락' ? 'down' : '') : '') +
     row('경기', d.m + '경기 ' + d.w + '승 ' + (d.m - d.w) + '패') +
@@ -2073,11 +2264,16 @@ function seasonHTML(d) {
     (d.isPro && d.newSalary ? row('다음 시즌 연봉', salaryFmt(d.newSalary), 'up') : '');
 
   const headline = d.awards.indexOf('MVP') >= 0 ? 'MVP' : d.poTxt === '우승' ? '우승' : d.awards.length ? d.awards[0] : d.perf >= 70 ? '최고의 시즌' : '시즌 종료';
+  const agingNote = d.aging
+    ? '<div class="agingbox"><b>에이징 커브</b> — 만 ' + d.age + '세 시즌을 마치며 기량이 하락했습니다.<br>' +
+      '신체 능력은 빠르게, 리시브·멘탈은 완만하게 떨어집니다. <span class="adown">종합 ' + d.ovBefore + ' → ' + d.ovAfter + '</span></div>'
+    : '';
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">' + yr + ' 시즌</div>' +
+    '<div class="evhead"><div class="evkick">' + yr + ' 시즌 · 만 ' + (d.age != null ? d.age : G.age) + '세</div>' +
     '<h2>' + title + ' <em>' + headline + '</em></h2>' +
     '<p>' + yr + ' 시즌이 끝났습니다. 기록을 돌아봅니다.</p></div>' +
     '<div class="stats" style="margin-top:6px">' + rows + '</div>' +
+    agingNote +
     '</div>';
 }
 function salaryFmt(v) { return G.cur === 'KRW' ? wonText(v) : (leagueOf() ? leagueOf().sym + (v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(v / 1e3) + 'K') : wonText(v)); }
@@ -2441,6 +2637,90 @@ function bindNational(ev) {
   };
 }
 
+/* ----- retire offer (은퇴 권유) ----- */
+function retireOfferHTML(d) {
+  d = d || {};
+  const ov = Math.round(overall());
+  const peak = Math.round(G.career.peak || ov);
+  const why = {
+    low: '종합 능력이 리그 경쟁력 아래로 내려왔습니다.',
+    drop: '전성기 기량에서 크게 벗어났습니다.',
+    age: '고령으로 인한 기량 저하가 뚜렷합니다.',
+    slump: '지난 시즌 활약이 기대에 미치지 못했습니다.'
+  }[d.reason] || '구단이 세대교체를 준비하고 있습니다.';
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">시즌 종료 · 구단 면담 · 만 ' + G.age + '세</div>' +
+    '<h2>은퇴 <em>권유</em></h2>' +
+    '<p>구단이 현역 은퇴를 권유했습니다.<br>' + esc(why) + '</p></div>' +
+    '<div class="kv">' +
+    '<div class="k"><div class="kk">나이</div><div class="vv">만 ' + G.age + '세</div></div>' +
+    '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
+    '<div class="k"><div class="kk">전성기 대비</div><div class="vv" style="font-size:16px;color:var(--danger)">−' + Math.max(0, peak - ov) + '</div></div>' +
+    '<div class="k"><div class="kk">지난 시즌 평가</div><div class="vv" style="font-size:16px">' + Math.round((G.lastPerf || 0) * 100) + '</div></div>' +
+    '</div>' +
+    '<div class="hint" style="margin-top:14px"><b>현역 연장</b>을 택하면 다른 구단의 영입 제안을 찾습니다. V-리그 타 구단이나 실업팀이 부르면 계속 뛰고, <b>아무 팀도 제안하지 않으면 현역에서 물러납니다.</b></div>' +
+    '<div style="margin-top:18px">' +
+    '<button class="btn" id="acceptret">은퇴 수락</button>' +
+    '<button class="btn ghost" id="seekteam">현역 연장 · 타팀 제안 찾기</button>' +
+    '</div></div>';
+}
+
+function bindRetireOffer(ev) {
+  $('#acceptret').onclick = () => {
+    G.pending.shift();
+    retireNow('구단의 은퇴 권유를 받아들여 현역에서 물러납니다.');
+  };
+  $('#seekteam').onclick = () => {
+    G.pending.shift();
+    const offers = veteranOffers();
+    if (!offers.length) {
+      retireNow('영입을 원하는 구단이 없어 현역에서 물러납니다.');
+      return;
+    }
+    pushPending({ type: 'veteranOffer', data: { offers: offers } });
+    save();
+    render();
+  };
+}
+
+function veteranOfferHTML(offers) {
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">현역 연장 · 만 ' + G.age + '세</div>' +
+    '<h2>타 구단 <em>영입 제안</em></h2>' +
+    '<p>현역 연장을 선택했습니다. 제안을 보낸 구단입니다.<br>한 곳을 고르면 다음 시즌도 코트에 섭니다.</p></div>' +
+    '<div class="teamlist">' + offers.map((o, i) =>
+      '<button class="teamrow" data-off="' + i + '">' +
+      '<span class="tname">' + esc(o.team.name) + '</span>' +
+      '<span class="tag">' + o.leagueLabel + ' · 연봉 ' + wonText(o.salary) + '</span>' +
+      '<b class="tr">' + o.team.rating + '</b></button>').join('') +
+    '</div>' +
+    '<div class="hint" style="margin-top:14px">제안을 모두 거절하면 <b>현역에서 물러납니다.</b></div>' +
+    '<div style="margin-top:18px"><button class="btn ghost" id="allret">모두 거절하고 은퇴</button></div>' +
+    '</div>';
+}
+
+function bindVeteranOffer(ev) {
+  const offers = ev.data.offers;
+  $$('[data-off]').forEach(b => b.onclick = () => {
+    const o = offers[+b.dataset.off];
+    G.team = o.teamObj;
+    G.salary = o.salary;
+    G.cur = 'KRW';
+    G.adapt = 100;
+    G.proYear++;
+    G.age++;
+    G.pending.shift();
+    save();
+    UI.screen = 'hub';
+    render();
+    toast(esc(o.team.short) + '과 계약했습니다');
+  });
+  $('#allret').onclick = () => {
+    G.pending.shift();
+    retireNow('새 구단의 제안을 모두 거절하고 현역에서 물러납니다.');
+  };
+}
+
 /* ----- retire / career card ----- */
 function careerGrade() {
   const c = G.career;
@@ -2479,12 +2759,14 @@ function retireHTML() {
   return '<div class="evscreen">' +
     '<div class="evhead"><div class="evkick">커리어 총결산</div>' +
     '<h2>은퇴 · <em>커리어 총결산</em></h2></div>' +
+    (G.retireNote ? '<div class="agingbox">' + esc(G.retireNote) + '</div>' : '') +
     '<div class="bigresult"><div class="grade">' + grade.g + '</div><div class="gl2">커리어 등급</div></div>' +
     '<div class="tcard">' +
     '<div class="th"><div class="tname">' + esc(G.name) + '</div>' +
     '<div class="tsub">' + POS[G.pos].code + ' · ' + POS[G.pos].name + ' · ' + (G.hand === 'L' ? '왼손' : '오른손') + '</div>' +
     '<div class="teamflow" style="margin-top:10px">' + esc(teamFlow()) + '</div></div>' +
     '<div class="tb">' +
+    row('은퇴 나이', '만 ' + G.age + '세') +
     row('통산 경기', c.m + '경기 ' + c.w + '승 ' + c.l + '패') +
     row('승률', (winRate() * 100).toFixed(1) + '%', 'up') +
     row('통산 득점', c.pts.toLocaleString('ko-KR') + '점') +
