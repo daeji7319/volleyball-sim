@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#05070b",
-  "theme_color": "#05070b",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
   "lang": "ko",
   "categories": ["games", "sports"],
   "icons": [
