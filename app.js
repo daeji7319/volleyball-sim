@@ -3865,10 +3865,7 @@ function endOfYear() {
   } else {
     const rr = retireReason();
     const rel = !rr ? releaseReason(perf) : null;
-    if (G.age >= 45) {
-      // 만 45세 상한 — 등록 가능한 마지막 시즌을 마치고 은퇴
-      pushPending({ type: 'retire', data: { note: '만 45세 · 선수 등록 상한에 도달해 현역에서 물러납니다.' } });
-    } else if (rr) {
+    if (rr) {
       pushPending({ type: 'retireOffer', data: rr });
     } else if (rel) {
       G.proYear++;
