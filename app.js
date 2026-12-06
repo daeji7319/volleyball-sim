@@ -409,6 +409,7 @@ function endOfYear() {
       G.age++;
       contractUpdate(perf, summary);
       maybeNational();
+      maybeCallup(perf);
       maybeTransfer(perf);
     }
   }
@@ -436,6 +437,15 @@ function maybeNational() {
   if (G.proYear < 2) return;
   if (overall() >= 78 && G.popularity >= 52) {
     pushPending({ type: 'national' });
+  }
+}
+
+function maybeCallup(perf) {
+  if (G.team.name !== '충무 실업단') return;
+  if (G.pending.some(p => p.type === 'callup')) return;
+  if (overall() >= 62 && perf >= 0.42) {
+    const teams = PRO_TEAMS.slice().sort((a, b) => a.rating - b.rating);
+    pushPending({ type: 'callup', data: { team: teams[0], salary: Math.max(30000000, G.salary) } });
   }
 }
 
@@ -1013,6 +1023,8 @@ function renderMatchScreen() {
   let title = M.title;
   if (M.kind === 'os-cup' && leagueOf()) title = leagueOf().cup;
   if (M.kind === 'os-league' && leagueOf()) title = leagueOf().name + ' 리그전';
+  if (M.kind === 'pro-league' && G.team.league === '실업 배구') title = '실업 리그전';
+  if (M.kind === 'pro-playoff' && G.team.league === '실업 배구') title = '실업 챔피언전';
   app.innerHTML =
     '<div class="mtop">' +
     '<span class="live"><i></i>LIVE</span>' +
@@ -1325,6 +1337,7 @@ function renderPending() {
   if (ev.type === 'season') { app.innerHTML = seasonHTML(ev.data); bindSeason(ev); return; }
   if (ev.type === 'draft') { app.innerHTML = draftHTML(); bindDraft(ev); return; }
   if (ev.type === 'transfer') { app.innerHTML = transferHTML(ev.data); bindTransfer(ev); return; }
+  if (ev.type === 'callup') { app.innerHTML = callupHTML(ev.data); bindCallup(ev); return; }
   if (ev.type === 'national') { app.innerHTML = nationalHTML(); bindNational(ev); return; }
   if (ev.type === 'retire') { app.innerHTML = retireHTML(); bindRetire(); return; }
   G.pending.shift(); save(); render();
@@ -1446,6 +1459,43 @@ function bindDraft(ev) {
     save();
     UI.screen = 'hub';
     render();
+  };
+}
+
+/* ----- callup (실업 → V-리그) ----- */
+function callupHTML(off) {
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">V-LEAGUE CALL-UP</div>' +
+    '<h2>V-리그 <em>콜업</em></h2>' +
+    '<p>실업 무대에서의 활약을 지켜본 구단이 부름을 보냈습니다.</p></div>' +
+    '<div class="offer">' +
+    '<div class="oh"><div class="ol"><span class="lg">V-LEAGUE</span>대한민국 · V-리그</div>' +
+    '<div class="ot">' + esc(off.team.name) + '</div></div>' +
+    '<div class="ob">' +
+    '<div class="orow"><span>연봉</span><b style="color:var(--gold)">' + wonText(off.salary) + '</b></div>' +
+    '<div class="orow"><span>리그 수준</span><b>팀 레이팅 ' + off.team.rating + '</b></div>' +
+    '<div class="orow"><span>현재 소속</span><b>' + esc(G.team.name) + '</b></div>' +
+    '</div></div>' +
+    '<div class="hint" style="margin-top:14px">정식 계약으로 V-리그 무대를 밟을 기회입니다. 잡으면 커리어가 달라집니다.</div>' +
+    '<div id="cbtn" style="margin-top:18px"></div>' +
+    '</div>';
+}
+
+function bindCallup(ev) {
+  const off = ev.data;
+  const holder = $('#cbtn');
+  holder.innerHTML = '<button class="btn" id="accept">콜업 수락</button><button class="btn ghost" id="decline">잔류</button>';
+  $('#accept').onclick = () => {
+    G.team = { name: off.team.name, short: off.team.short, rating: off.team.rating, country: 'KR', leagueKey: 'KR', league: 'V-리그' };
+    G.salary = off.salary;
+    G.cur = 'KRW';
+    G.popularity = clamp(G.popularity + 5, 0, 100);
+    G.pending.shift();
+    save(); UI.screen = 'hub'; render();
+  };
+  $('#decline').onclick = () => {
+    G.pending.shift();
+    save(); UI.screen = 'hub'; render();
   };
 }
 
