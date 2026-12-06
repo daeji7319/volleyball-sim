@@ -128,7 +128,12 @@ const LEAGUES = {
     teams: [
       { name: '도쿄 아르고스', short: '도쿄', rating: 81 },
       { name: '오사카 블레이즈', short: '오사카', rating: 79 },
-      { name: '나고야 윙스', short: '나고야', rating: 77 }
+      { name: '나고야 윙스', short: '나고야', rating: 77 },
+      { name: '삿포로 파이어', short: '삿포로', rating: 76 },
+      { name: '후쿠오카 이글스', short: '후쿠오카', rating: 75 },
+      { name: '히로시마 스톰', short: '히로시마', rating: 74 },
+      { name: '센다이 볼텍스', short: '센다이', rating: 73 },
+      { name: '가와사키 썬더', short: '가와사키', rating: 72 }
     ]
   },
   ITA: {
@@ -137,7 +142,12 @@ const LEAGUES = {
     teams: [
       { name: '페루자 발리', short: '페루자', rating: 88 },
       { name: '트렌티노 발리', short: '트렌티노', rating: 85 },
-      { name: '모데나 볼리', short: '모데나', rating: 82 }
+      { name: '모데나 볼리', short: '모데나', rating: 82 },
+      { name: '밀라노 발리', short: '밀라노', rating: 81 },
+      { name: '치비타노바 발리', short: '치비타노바', rating: 80 },
+      { name: '피아첸차 발리', short: '피아첸차', rating: 79 },
+      { name: '베로나 발리', short: '베로나', rating: 78 },
+      { name: '몬차 발리', short: '몬차', rating: 77 }
     ]
   },
   TUR: {
@@ -145,7 +155,13 @@ const LEAGUES = {
     cup: 'CEV 챔피언스리그', sal: [350000, 950000],
     teams: [
       { name: '이스탄불 아나톨리아', short: '이스탄불', rating: 84 },
-      { name: '앙카라 스포르', short: '앙카라', rating: 81 }
+      { name: '앙카라 스포르', short: '앙카라', rating: 81 },
+      { name: '이즈미르 스포르', short: '이즈미르', rating: 80 },
+      { name: '부르사 스포르', short: '부르사', rating: 79 },
+      { name: '트라브존 스포르', short: '트라브존', rating: 78 },
+      { name: '아다나 스포르', short: '아다나', rating: 77 },
+      { name: '코냐 스포르', short: '코냐', rating: 76 },
+      { name: '안탈리아 스포르', short: '안탈리아', rating: 75 }
     ]
   },
   POL: {
@@ -153,7 +169,13 @@ const LEAGUES = {
     cup: 'CEV 챔피언스리그', sal: [300000, 850000],
     teams: [
       { name: '바르샤바 레기아', short: '바르샤바', rating: 83 },
-      { name: '그단스크 발리', short: '그단스크', rating: 80 }
+      { name: '그단스크 발리', short: '그단스크', rating: 80 },
+      { name: '크라쿠프 발리', short: '크라쿠프', rating: 79 },
+      { name: '제슈프 발리', short: '제슈프', rating: 78 },
+      { name: '벨하토프 발리', short: '벨하토프', rating: 77 },
+      { name: '켕지에진 발리', short: '켕지에진', rating: 76 },
+      { name: '루빈 발리', short: '루빈', rating: 75 },
+      { name: '올슈틴 발리', short: '올슈틴', rating: 74 }
     ]
   }
 };
@@ -166,6 +188,175 @@ const INTL_OPP = [
   { name: '프랑스 대표팀', short: '프랑스', rating: 83 }
 ];
 
+/* ----------------------------- league engine ------------------------------ */
+/* 실제 리그 경기 수: V-리그 36경기(7개 구단·6라운드) / U-리그 12경기 / 고교·실업 8경기 / 해외 14경기 */
+const LEAGUE_GAMES = { HS: 8, COL: 12, KR: 36, SEMI: 8, JPN: 14, ITA: 14, TUR: 14, POL: 14 };
+const LEAGUE_PO_CUT = { HS: 4, COL: 4, KR: 4, SEMI: 2, JPN: 4, ITA: 4, TUR: 4, POL: 4 };
+
+function stageLeague() {
+  if (G.stage === 'hs') return { key: 'HS', name: '고교 배구 리그', teams: HS_TEAMS, games: LEAGUE_GAMES.HS, label: '고교 리그' };
+  if (G.stage === 'college') return { key: 'COL', name: '대학 배구 U-리그', teams: COLLEGE_TEAMS, games: LEAGUE_GAMES.COL, label: 'U-리그 정규리그' };
+  if (isOverseas()) {
+    const L = leagueOf();
+    return { key: L.key, name: L.name, teams: L.teams, games: LEAGUE_GAMES[L.key] || 14, label: '정규리그' };
+  }
+  if (isSemi()) return { key: 'SEMI', name: '실업 배구', teams: SEMI_TEAMS, games: LEAGUE_GAMES.SEMI, label: '실업 리그전' };
+  return { key: 'KR', name: 'V-리그', teams: PRO_TEAMS, games: LEAGUE_GAMES.KR, label: 'V-리그 정규리그' };
+}
+
+/* 각 팀이 정확히 games 경기씩 치르는 대진표 (상대와의 맞대결 횟수를 고르게 분배) */
+function buildSchedule(n, games) {
+  const total = (n * games) / 2;
+  const times = [];
+  const played = [];
+  for (let i = 0; i < n; i++) {
+    const row = [];
+    for (let j = 0; j < n; j++) row.push(0);
+    times.push(row); played.push(0);
+  }
+  const out = [];
+  let guard = 0;
+  while (out.length < total && guard++ < 80000) {
+    let a = -1;
+    for (let i = 0; i < n; i++) if (played[i] < games && (a < 0 || played[i] < played[a])) a = i;
+    if (a < 0) break;
+    let best = -1, bc = 1e9, bs = 1e9;
+    for (let j = 0; j < n; j++) {
+      if (j === a || played[j] >= games) continue;
+      if (times[a][j] < bc || (times[a][j] === bc && played[j] < bs)) { best = j; bc = times[a][j]; bs = played[j]; }
+    }
+    if (best < 0) { played[a] = games; continue; }
+    times[a][best]++; times[best][a]++;
+    played[a]++; played[best]++;
+    out.push(a < best ? [a, best] : [best, a]);
+  }
+  return out;
+}
+
+function matchProb(ra, rb) {
+  return clamp(0.5 + (ra - rb) / 62, 0.10, 0.90);
+}
+
+function simMatchSets(pA) {
+  const aWins = Math.random() < pA;
+  const r = Math.random();
+  const loser = r < 0.33 ? 0 : r < 0.72 ? 1 : 2;
+  return aWins ? [3, loser] : [loser, 3];
+}
+
+/* 상대 팀끼리의 시리즈를 빠르게 시뮬레이션 (내 경기가 아닌 포스트시즌 대진) */
+function simSeries(a, b, need) {
+  let aw = 0, bw = 0;
+  const pa = matchProb(a.rating, b.rating);
+  let guard = 0;
+  while (aw < need && bw < need && guard++ < 9) {
+    const sc = simMatchSets(pa);
+    if (sc[0] > sc[1]) aw++; else bw++;
+  }
+  return { winner: aw >= need ? a : b, aw: aw, bw: bw };
+}
+
+/* 내 경기 한 경기의 개인 기록 */
+function myGameLine(win, oppRating) {
+  const p = G.pos;
+  const ov = overall();
+  const attBase = { OH: 30, OP: 34, MB: 15, S: 4, L: 0 }[p];
+  const att = Math.max(0, Math.round(attBase * (0.82 + ov / 170) * (0.88 + Math.random() * 0.24)));
+  const rate = clamp(0.33 + (ov - 55) * 0.0045 + (win ? 0.03 : -0.02) - (oppRating - 70) * 0.0012, 0.18, 0.66);
+  const atkW = Math.round(att * rate);
+  let blk = 0;
+  if (p === 'MB') blk = Math.round(clamp(0.8 + (ov - 55) * 0.03, 0.2, 3.4) + (Math.random() - 0.5) * 1.6);
+  else if (p !== 'L') blk = Math.random() < clamp(0.15 + (ov - 55) * 0.006, 0.05, 0.5) ? 1 : 0;
+  blk = Math.max(0, blk);
+  let digBase = { L: 10, OH: 7, OP: 5, S: 6, MB: 2 }[p] || 4;
+  const dig = Math.max(0, Math.round(digBase * (0.8 + Math.random() * 0.45) + (ov - 55) * 0.05));
+  let ace = 0;
+  if (p !== 'L') ace = Math.random() < clamp(0.22 + (G.stats.serve - 50) * 0.006, 0.05, 0.5) ? (Math.random() < 0.25 ? 2 : 1) : 0;
+  else ace = Math.random() < 0.05 ? 1 : 0;
+  return { att: att, atkW: atkW, dig: dig, blk: blk, ace: ace, pts: atkW + blk + ace };
+}
+
+/* 정규리그 전체 시뮬레이션 → 최종 순위표 + 개인 기록 + 하이라이트 */
+function simRegularSeason() {
+  const cfg = stageLeague();
+  const teams = cfg.teams.map(t => ({ name: t.name, short: t.short || t.name, rating: t.rating }));
+  let myIdx = -1;
+  for (let i = 0; i < teams.length; i++) if (teams[i].short === G.team.short || teams[i].name === G.team.name) myIdx = i;
+  if (myIdx < 0) { teams.push({ name: G.team.name, short: G.team.short, rating: G.team.rating }); myIdx = teams.length - 1; }
+
+  const power = teams.map((t, i) => t.rating + (i === myIdx ? (overall() - 64) * 0.45 : 0));
+  const rows = teams.map((t, i) => ({
+    name: t.short, full: t.name, rating: t.rating, me: i === myIdx,
+    m: 0, w: 0, l: 0, sw: 0, sl: 0, pw: 0, pl: 0, pts: 0
+  }));
+  const sched = buildSchedule(teams.length, cfg.games);
+  const gamesLog = [];
+  const rec = { pts: 0, att: 0, atkW: 0, dig: 0, blk: 0, ace: 0 };
+
+  for (let s = 0; s < sched.length; s++) {
+    const a = sched[s][0], b = sched[s][1];
+    const sc = simMatchSets(matchProb(power[a], power[b]));
+    const A = rows[a], B = rows[b];
+    A.m++; B.m++;
+    A.sw += sc[0]; A.sl += sc[1]; B.sw += sc[1]; B.sl += sc[0];
+    A.pw += sc[0] * 25; A.pl += sc[1] * 25; B.pw += sc[1] * 25; B.pl += sc[0] * 25;
+    if (sc[0] > sc[1]) {
+      A.w++; B.l++;
+      A.pts += sc[1] === 2 ? 2 : 3;
+      if (sc[1] === 2) B.pts += 1;
+    } else {
+      B.w++; A.l++;
+      B.pts += sc[0] === 2 ? 2 : 3;
+      if (sc[0] === 2) A.pts += 1;
+    }
+    if (a === myIdx || b === myIdx) {
+      const mine = a === myIdx;
+      const oppIdx = mine ? b : a;
+      const mySets = mine ? sc[0] : sc[1];
+      const oppSets = mine ? sc[1] : sc[0];
+      const line = myGameLine(mySets > oppSets, rows[oppIdx].rating);
+      gamesLog.push({ o: rows[oppIdx].name, my: mySets, opp: oppSets, w: mySets > oppSets, pts: line.pts });
+      rec.pts += line.pts; rec.att += line.att; rec.atkW += line.atkW;
+      rec.dig += line.dig; rec.blk += line.blk; rec.ace += line.ace;
+    }
+  }
+
+  rows.sort((x, y) => (y.pts - x.pts) || (y.w - x.w) ||
+    (y.sw / Math.max(1, y.sl) - x.sw / Math.max(1, x.sl)) ||
+    (y.pw / Math.max(1, y.pl) - x.pw / Math.max(1, x.pl)));
+
+  let rank = 1;
+  for (let i = 0; i < rows.length; i++) if (rows[i].me) rank = i + 1;
+  const me = rows.filter(r => r.me)[0] || rows[rank - 1];
+
+  const result = {
+    key: cfg.key, name: cfg.name, label: cfg.label, games: cfg.games, year: seasonYear(),
+    rows: rows.map(r => ({ name: r.name, full: r.full, rating: r.rating, m: r.m, w: r.w, l: r.l, sw: r.sw, sl: r.sl, pts: r.pts, me: !!r.me })),
+    rank: rank, my: { m: me.m, w: me.w, l: me.l, pts: me.pts },
+    rec: rec, log: gamesLog,
+    highlights: seasonHighlights(gamesLog, rank)
+  };
+  result.avg = result.my.m ? Math.round(rec.pts / result.my.m * 10) / 10 : 0;
+  result.atkPct = rec.att ? Math.round(rec.atkW / rec.att * 1000) / 10 : 0;
+  return result;
+}
+
+function seasonHighlights(games, rank) {
+  const hl = [];
+  if (!games.length) return hl;
+  const byPts = games.slice().sort((a, b) => b.pts - a.pts);
+  const best = byPts[0];
+  hl.push({ ic: '🔥', t: '최다 득점 ' + best.pts + '점', d: 'vs ' + best.o + ' · ' + best.pts + '득점 · 세트 ' + best.my + '-' + best.opp });
+  let cur = 0, max = 0;
+  games.forEach(g => { if (g.w) { cur++; if (cur > max) max = cur; } else cur = 0; });
+  if (max >= 3) hl.push({ ic: '📈', t: max + '연승 질주', d: '시즌 최장 연승 기록' });
+  const sweep = games.filter(g => g.w && g.opp === 0).length;
+  if (sweep) hl.push({ ic: '🧱', t: '3-0 완승 ' + sweep + '경기', d: '상대를 압도한 경기' });
+  const five = games.filter(g => g.my === 3 && g.opp === 2 && g.w).length;
+  if (five) hl.push({ ic: '🎯', t: '풀세트 승부 ' + five + '승', d: '마지막 한 점까지 간 접전' });
+  return hl.slice(0, 4);
+}
+
 const KIND_META = {
   'hs-league': { label: '고교 리그전', short: '리그전' },
   'hs-cup': { label: '전국체전', short: '전국체전' },
@@ -177,6 +368,150 @@ const KIND_META = {
   'os-cup': { label: '국제 클럽대회', short: '클럽 챔스' },
   'intl': { label: '국가대표 국제대회', short: '국제대회' }
 };
+
+/* 시즌 정규리그 결과를 커리어에 반영하고, 순위에 따라 포스트시즌 대진을 만든다 */
+function applySeasonResult(res) {
+  G.season.lg = res;
+  G.season.m += res.my.m;
+  G.season.w += res.my.w;
+  G.career.m += res.my.m;
+  G.career.w += res.my.w;
+  G.career.l += res.my.l;
+  G.season.pts += res.rec.pts;
+  G.career.pts += res.rec.pts;
+
+  // 시즌을 치를수록 쌓이는 피로와 부상 위험
+  G.fatigue = clamp(G.fatigue + res.my.m * 0.55 + rnd(-2, 2), 0, 100);
+  G.injuryRisk = clamp(G.injuryRisk + res.my.m * 0.5, 0, 100);
+
+  // 시즌을 뛰며 핵심 능력치가 조금씩 성장
+  const pool = POS[G.pos].keys.concat(['stamina', 'mental']);
+  for (let i = 0; i < 3; i++) {
+    const k = pick(pool);
+    const dim = clamp(1 - (G.stats[k] - 70) / 55, 0.25, 1);
+    const add = Math.max(0, Math.round(rnd(0, 2) * dim));
+    if (add) G.stats[k] = clamp(G.stats[k] + add, 1, 99);
+  }
+
+  const gain = Math.round(clamp((res.my.w / Math.max(1, res.my.m)) * 7 + res.rec.pts / 130, 0, 12));
+  if (gain) G.popularity = clamp(G.popularity + gain, 0, 100);
+
+  G.season.po = buildPostseason(res);
+  if (overall() > G.career.peak) G.career.peak = overall();
+  save();
+}
+
+function buildPostseason(res) {
+  const rows = res.rows;
+  const rank = res.rank;
+  const key = res.key;
+  const R = i => rows[i];
+  const mk = (name, t, need) => ({
+    name: name, oppName: t.full || t.name, oppShort: t.name, oppRating: Number(t.rating) || 70,
+    need: need, myW: 0, oppW: 0, done: false, games: []
+  });
+  const po = { rounds: [], idx: 0, cut: LEAGUE_PO_CUT[key] || 4, seeded: rank, eliminated: false, done: false }; 
+
+  if (key === 'KR') {
+    if (rank >= 5) { po.eliminated = true; po.done = true; return po; }
+    if (rank === 1) {
+      const jw = simSeries(R(2), R(3), 1).winner;
+      const pw = simSeries(R(1), jw, 2).winner;
+      po.rounds.push(mk('챔피언결정전', pw, 3));
+    } else if (rank === 2) {
+      const jw = simSeries(R(2), R(3), 1).winner;
+      po.rounds.push(mk('플레이오프', jw, 2));
+      po.rounds.push(mk('챔피언결정전', R(0), 3));
+    } else {
+      po.rounds.push(mk('준플레이오프', rank === 3 ? R(3) : R(2), 1));
+      po.rounds.push(mk('플레이오프', R(1), 2));
+      po.rounds.push(mk('챔피언결정전', R(0), 3));
+    }
+  } else if (key === 'SEMI') {
+    if (rank > 2) { po.eliminated = true; po.done = true; return po; }
+    po.rounds.push(mk('1위 결정전', rank === 1 ? R(1) : R(0), 1));
+  } else {
+    if (rank > 4) { po.eliminated = true; po.done = true; return po; }
+    const semiName = key === 'HS' ? '전국체전 4강' : key === 'COL' ? 'U-리그 준결승' : '리그 준결승';
+    const finalName = key === 'HS' ? '전국체전 결승' : key === 'COL' ? 'U-리그 챔피언전' : '리그 결승';
+    const oppIdx = rank === 1 ? 3 : rank === 2 ? 2 : rank === 3 ? 1 : 0;
+    po.rounds.push(mk(semiName, R(oppIdx), 1));
+    const otherA = rank === 1 || rank === 4 ? R(1) : R(0);
+    const otherB = rank === 1 || rank === 4 ? R(2) : R(3);
+    po.rounds.push(mk(finalName, simSeries(otherA, otherB, 1).winner, 1));
+  }
+  return po;
+}
+
+function poRound() {
+  const po = G && G.season && G.season.po;
+  if (!po || !po.rounds || po.idx >= po.rounds.length) return null;
+  return po.rounds[po.idx];
+}
+
+function awardSeries(r) {
+  const n = r.name;
+  if (n === '챔피언결정전') { G.trophy.league++; G.season.titles++; addAward(isSemi() ? '실업 챔피언' : 'V-리그 챔피언'); return isSemi() ? '실업 챔피언' : 'V-리그 챔피언'; }
+  if (n === '1위 결정전') { G.trophy.league++; G.season.titles++; addAward('실업 챔피언'); return '실업 챔피언'; }
+  if (n === '전국체전 결승') { G.trophy.cup++; G.season.titles++; addAward('전국체전 우승'); return '전국체전 우승'; }
+  if (n === 'U-리그 챔피언전') { G.season.titles++; addAward('U-리그 챔피언'); return 'U-리그 챔피언'; }
+  if (n === '리그 결승') { G.trophy.league++; G.season.titles++; addAward('리그 우승'); return '리그 우승'; }
+  if (n.indexOf('챔피언스리그') >= 0 || n.indexOf('아시아') >= 0) {
+    G.trophy.intl++; G.season.titles++; addAward('국제 클럽대회 우승'); return '국제 클럽대회 우승';
+  }
+  return '';
+}
+
+/* 포스트시즌 한 경기 결과를 시리즈에 반영 */
+function recordPostGame(win, mySets, oppSets) {
+  const po = G.season.po;
+  const r = poRound();
+  if (!po || !r) return null;
+  r.games.push({ my: mySets, opp: oppSets, w: win });
+  if (win) r.myW++; else r.oppW++;
+  const out = {
+    roundName: r.name, oppShort: r.oppShort, myW: r.myW, oppW: r.oppW, need: r.need,
+    seriesDone: false, seriesWon: false, seriesLost: false, next: null, title: '',
+    seasonOver: false, champion: false, eliminated: false
+  };
+  if (r.myW >= r.need) {
+    out.seriesDone = true; out.seriesWon = true; r.done = true;
+    out.title = awardSeries(r);
+    po.idx++;
+    if (G.stage === 'pro' && isOverseas() && r.name === '리그 결승' && !po.cupAdded) {
+      po.cupAdded = true;
+      const L = leagueOf();
+      const cup = {
+        name: L.cup + ' 결승', oppName: '트렌티노 발리', oppShort: '트렌티노', oppRating: 87,
+        need: 1, myW: 0, oppW: 0, done: false, games: []
+      };
+      po.rounds.push(cup);
+      po.idx = po.rounds.length - 1;
+      out.next = cup;
+      return out;
+    }
+    if (po.idx >= po.rounds.length) {
+      po.done = true; po.champion = true; out.seasonOver = true; out.champion = true;
+    } else {
+      out.next = po.rounds[po.idx];
+    }
+    return out;
+  }
+  if (r.oppW >= r.need) {
+    out.seriesDone = true; out.seriesLost = true; r.done = true;
+    po.done = true; po.eliminated = true; out.seasonOver = true; out.eliminated = true;
+    return out;
+  }
+  return out;
+}
+
+function endSeasonNow() {
+  G.turn = 1;
+  advanceCalendar();
+  UI.screen = 'hub';
+  save();
+  render();
+}
 
 /* ------------------------------ commentary -------------------------------- */
 const PLAYS = {
@@ -284,6 +619,26 @@ function load() {
       g.hsSchool = t.short;
     }
     if (!g.hsSchool) g.hsSchool = (g.team && g.team.short) || HS_TEAMS[0].short;
+    // 시즌 구조(정규리그 자동 진행 + 포스트시즌) 마이그레이션
+    if (!g.season || typeof g.season !== 'object') g.season = { m: 0, w: 0, pts: 0, titles: 0 };
+    const S = g.season;
+    if (S.m == null) S.m = 0;
+    if (S.w == null) S.w = 0;
+    if (S.pts == null) S.pts = 0;
+    if (S.titles == null) S.titles = 0;
+    if (!S.prep) S.prep = { train: 0, rest: 0, media: 0 };
+    if (S.prep.train == null) S.prep.train = 0;
+    if (S.prep.rest == null) S.prep.rest = 0;
+    if (S.prep.media == null) S.prep.media = 0;
+    if (S.lg === undefined) S.lg = null;
+    if (S.po === undefined) S.po = null;
+    if (g.turn == null || g.turn < 0) g.turn = 0;
+    if (g.turn > 1) g.turn = 0;
+    // 정규리그를 치르지 않은 예전 세이브는 포스트시즌 단계로 들어갈 수 없으므로 정규리그부터
+    if (g.turn === 1 && !S.lg) g.turn = 0;
+    if (!g.clutchStat) g.clutchStat = { n: 0, w: 0 };
+    if (!g.career) g.career = { m: 0, w: 0, l: 0, pts: 0, awards: [], peak: 0 };
+    if (!g.career.awards) g.career.awards = [];
     let migrated = false;
     // older saves: 실업 무대인데 가상 구단이나 V-리그 프로 구단이 들어간 경우 -> 실제 실업팀
     if (g.stage === 'semi') { g.stage = 'pro'; migrated = true; }
@@ -336,7 +691,7 @@ function newGame(name, posKey, hand, school) {
     fatigue: 10, injuryRisk: 3, injuryOut: 0,
     team: hsTeamByShort(school),
     salary: 0, assets: 0, maxSalary: 0, popularity: 6, adapt: 100,
-    season: { m: 0, w: 0, pts: 0, titles: 0 },
+    season: { m: 0, w: 0, pts: 0, titles: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null },
     career: { m: 0, w: 0, l: 0, pts: 0, awards: [], peak: 0 },
     trophy: { cup: 0, league: 0, intl: 0 },
     national: false, nationalGames: 0,
@@ -385,11 +740,12 @@ function wonText(n) {
   return Math.round(n).toLocaleString('ko-KR') + '원';
 }
 function stageLabel() {
-  if (G.stage === 'hs') return '고' + G.yearIndex + ' · ' + ['봄 시즌', '여름 시즌', '가을 시즌'][G.turn];
-  if (G.stage === 'college') return '대학 ' + G.colYear + '년차 · ' + (G.turn === 0 ? '정규리그' : '챔피언전');
+  const inPost = !!(G.season && G.season.lg);
+  if (G.stage === 'hs') return '고' + G.yearIndex + ' · ' + (inPost ? '전국체전' : '정규리그');
+  if (G.stage === 'college') return '대학 ' + G.colYear + '년차 · ' + (inPost ? '챔피언전' : '정규리그');
   if (G.stage === 'retired') return '은퇴';
-  if (isSemi()) return '실업 ' + G.proYear + '년차 · ' + (G.turn === 0 ? '리그전' : '챔피언전');
-  return '프로 ' + G.proYear + '년차 · ' + (G.turn === 0 ? '정규리그' : '포스트시즌');
+  if (isSemi()) return '실업 ' + G.proYear + '년차 · ' + (inPost ? '챔피언전' : '리그전');
+  return '프로 ' + G.proYear + '년차 · ' + (inPost ? '포스트시즌' : '정규리그');
 }
 function seasonYear() {
   if (G.stage === 'hs') return 2027 + (G.yearIndex - 1);
@@ -420,7 +776,7 @@ function pushPending(ev) { G.pending.push(ev); }
 
 function advanceCalendar() {
   G.turn++;
-  const maxTurn = G.stage === 'hs' ? 3 : 2;
+  const maxTurn = 2;
   if (G.turn >= maxTurn) {
     G.turn = 0;
     endOfYear();
@@ -455,7 +811,7 @@ function endOfYear() {
     if (perf >= 0.72 && Math.random() < 0.62) awards.push(mvpName);
     if (perf >= 0.56 && Math.random() < 0.6 && awards.indexOf(mvpName) < 0) awards.push(b7Name);
     if (isPro && G.proYear === 1 && perf >= 0.44) awards.push('신인상');
-    if (s.w >= 5 && G.season.titles > 0 && awards.indexOf(mvpName) < 0 && Math.random() < 0.5) awards.push(b7Name);
+    if (s.w >= 5 && G.season.titles > 0 && awards.indexOf(mvpName) < 0 && awards.indexOf(b7Name) < 0 && Math.random() < 0.5) awards.push(b7Name);
   }
   awards.forEach(a => addAward(a));
 
@@ -466,6 +822,11 @@ function endOfYear() {
   if (bestNow > (G.bestSeason || 0)) G.bestSeason = bestNow;
   if (overall() > G.career.peak) G.career.peak = overall();
 
+  const lg = G.season.lg, po = G.season.po;
+  const poTxt = !po || !po.rounds || !po.rounds.length ? '진출 실패'
+    : po.champion ? '우승'
+      : po.eliminated ? '탈락'
+        : '진행 중';
   const summary = {
     year: seasonYear(),
     stage: G.stage,
@@ -479,10 +840,18 @@ function endOfYear() {
     earned: earned,
     oldSalary: oldSalary,
     newSalary: 0,
-    isPro: isPro
+    isPro: isPro,
+    lgName: lg ? lg.name : '',
+    lgRank: lg ? lg.rank : 0,
+    lgTeams: lg ? lg.rows.length : 0,
+    lgW: lg ? lg.my.w : 0,
+    lgL: lg ? lg.my.l : 0,
+    lgPts: lg ? lg.my.pts : 0,
+    atkPct: lg ? lg.atkPct : 0,
+    poTxt: poTxt
   };
 
-  G.season = { m: 0, w: 0, pts: 0, titles: 0 };
+  G.season = { m: 0, w: 0, pts: 0, titles: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null }; G.turn = 0;
   pushPending({ type: 'season', data: summary });
 
   if (G.stage === 'hs') {
@@ -642,6 +1011,7 @@ function render() {
   if (!G) { app.innerHTML = createHTML(); bindCreate(); return; }
   if (G.stage === 'retired') { app.innerHTML = retireHTML(); bindRetire(); return; }
   if (G.pending.length) { renderPending(); return; }
+  if (UI.screen === 'league' && G.season && G.season.lg) { app.innerHTML = leagueHTML(); bindLeague(); return; }
   app.innerHTML = hubHTML();
   bindHub();
 }
@@ -651,6 +1021,7 @@ function icon(name) {
     train: '<path d="M4 9v6M7 6.5v11M17 6.5v11M20 9v6M7 12h10"/>',
     match: '<circle cx="12" cy="12" r="9"/><path d="M12 3c-3 3.7-3.4 10.6-.6 15.4M3.3 9.9c3.9-.5 8.4 1.4 10.6 5.1M20.7 9.9c-3.9-.6-8 1.2-10.1 4.9"/>',
     rest: '<path d="M3 18v-5.5A2.5 2.5 0 0 1 5.5 10h13A2.5 2.5 0 0 1 21 12.5V18"/><path d="M3 18h18M6.5 10V7.5A2.5 2.5 0 0 1 9 5h6a2.5 2.5 0 0 1 2.5 2.5V10"/>',
+    trend: '<path d="M4 17V7M4 17h16"/><path d="M8 14v-3M12 14V8M16 14v-5M20 14V6"/>',
     media: '<rect x="9" y="2.8" width="6" height="11" rx="3"/><path d="M5.2 11a6.8 6.8 0 0 0 13.6 0M12 17.8V21"/>'
   };
   return '<svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + paths[name] + '</svg>';
@@ -765,26 +1136,74 @@ function hubHTML() {
 
   const injuryBlock = G.injuryOut > 0;
 
+  const lg = G.season.lg, po = G.season.po;
+  const prep = G.season.prep || { train: 0, rest: 0, media: 0 };
+  const pmax = { train: 3, rest: 2, media: 2 };
+  const poLive = !!(po && po.rounds && po.rounds.length && !po.done);
+  const cur = poLive ? poRound() : null;
+  const lgInfo = stageLeague();
+
   let actHTML = '';
-  actHTML += '<button class="act" data-act="train">' + icon('train') +
-    '<div class="at">개인 훈련</div><div class="as">선택한 능력 +2~5 · 피로 증가</div></button>';
-  actHTML += '<button class="act primary" data-act="match"' + (injuryBlock ? ' disabled' : '') + '>' + icon('match') +
-    '<div class="at">경기 출전</div><div class="as">' + (injuryBlock ? '부상 결장 ' + G.injuryOut + '턴' : 'vs ' + nextOppName()) + '</div>' +
-    (injuryBlock ? '<span class="lock">결장</span>' : '') + '</button>';
-  actHTML += '<button class="act" data-act="rest">' + icon('rest') +
-    '<div class="at">휴식 / 재활</div><div class="as">피로 −35 · 부상 위험 ↓</div></button>';
-  if (G.stage === 'pro') {
-    actHTML += '<button class="act" data-act="media">' + icon('media') +
-      '<div class="at">미디어 · 협상</div><div class="as">' + (ovs && G.adapt < 75 ? '현지 적응 · 인기' : '팬 인기 · 연봉') + '</div></button>';
+  if (!lg) {
+    actHTML += '<button class="act primary wide" data-act="league">' + icon('match') +
+      '<div class="at">' + (G.stage === 'hs' || isSemi() ? '리그전 자동 진행' : '정규리그 자동 진행') + '</div>' +
+      '<div class="as">' + esc(lgInfo.name) + ' ' + lgInfo.games + '경기 자동 시뮬 · 순위표 + 개인 기록</div></button>';
+    actHTML += '<button class="act" data-act="train"' + (prep.train >= pmax.train ? ' disabled' : '') + '>' + icon('train') +
+      '<div class="at">개인 훈련</div><div class="as">' + (prep.train >= pmax.train ? '이번 시즌 훈련 완료' : '능력 +2~5 · ' + (pmax.train - prep.train) + '회 남음') + '</div></button>';
+    actHTML += '<button class="act" data-act="rest"' + (prep.rest >= pmax.rest ? ' disabled' : '') + '>' + icon('rest') +
+      '<div class="at">휴식 / 재활</div><div class="as">' + (prep.rest >= pmax.rest ? '이번 시즌 휴식 완료' : '피로 −35 · ' + (pmax.rest - prep.rest) + '회 남음') + '</div></button>';
+    if (G.stage === 'pro') {
+      actHTML += '<button class="act" data-act="media"' + (prep.media >= pmax.media ? ' disabled' : '') + '>' + icon('media') +
+        '<div class="at">미디어 · 협상</div><div class="as">' + (prep.media >= pmax.media ? '이번 시즌 일정 종료' : (ovs && G.adapt < 75 ? '현지 적응 · 인기' : '팬 인기 · 연봉') + ' · ' + (pmax.media - prep.media) + '회 남음') + '</div></button>';
+    } else {
+      actHTML += '<button class="act" data-act="rest2" disabled>' + icon('media') +
+        '<div class="at">미디어</div><div class="as">프로 데뷔 후 해금</div></button>';
+    }
+  } else if (poLive) {
+    actHTML += '<button class="act primary wide" data-act="post"' + (injuryBlock ? ' disabled' : '') + '>' + icon('match') +
+      '<div class="at">' + cur.name + ' ' + (cur.myW + cur.oppW + 1) + '차전</div>' +
+      '<div class="as">' + (injuryBlock ? '부상 결장 ' + G.injuryOut + '턴' : 'vs ' + esc(cur.oppShort) + ' · 시리즈 ' + cur.myW + ' : ' + cur.oppW + ' · ' + (cur.need === 1 ? '단판 승부' : cur.need === 2 ? '2선승제' : '3선승제')) + '</div>' +
+      (injuryBlock ? '<span class="lock">결장</span>' : '') + '</button>';
+    if (injuryBlock) {
+      actHTML += '<button class="act" data-act="treat">' + icon('rest') +
+        '<div class="at">치료 · 재활</div><div class="as">결장 ' + G.injuryOut + '턴 중 · 1턴 회복</div></button>';
+    }
+    actHTML += '<button class="act" data-act="leagueview">' + icon('trend') +
+      '<div class="at">순위표 · 기록</div><div class="as">정규리그 ' + lg.rank + '위 · 개인 기록</div></button>';
   } else {
-    actHTML += '<button class="act" data-act="rest2" disabled>' + icon('media') +
-      '<div class="at">미디어</div><div class="as">프로 데뷔 후 해금</div></button>';
+    actHTML += '<button class="act primary wide" data-act="seasonend">' + icon('match') +
+      '<div class="at">시즌 결산</div><div class="as">' + (po && po.eliminated ? '포스트시즌 탈락 · 다음 시즌 준비' : '시즌을 마무리합니다') + '</div></button>';
+    actHTML += '<button class="act" data-act="leagueview">' + icon('trend') +
+      '<div class="at">순위표 · 기록</div><div class="as">정규리그 ' + lg.rank + '위 · 개인 기록</div></button>';
   }
 
   const stripCells =
     '<div class="cell' + (ovs ? ' gold' : '') + '"><div class="cv">' + salaryText() + '</div><div class="cs">연봉' + (ovs && G.salary ? ' · 약 ' + wonText(salaryKRW()) : '') + '</div></div>' +
     '<div class="cell"><div class="cv">' + wonText(G.assets) + '</div><div class="cs">자산</div></div>' +
     '<div class="cell volt"><div class="cv">' + Math.round(G.popularity) + '</div><div class="cs">팬 인기도</div></div>';
+
+  const lgSection = lg
+    ? '<div class="section">' +
+      '<div class="sec-head"><h2>정규리그 최종 순위</h2><div class="ov"><b>' + lg.rank + '</b>위 · ' + lg.my.w + '승 ' + lg.my.l + '패</div></div>' +
+      leagueTableHTML(lg) +
+      '<div class="lgnote">' + lg.games + '경기 · 상위 ' + ((po && po.cut) || 4) + '팀 포스트시즌 진출</div>' +
+      '</div>'
+    : '';
+
+  const poSection = po && po.rounds && po.rounds.length
+    ? '<div class="section">' +
+      '<div class="sec-head"><h2>포스트시즌</h2><div class="ov">' + (po.champion ? '우승' : po.eliminated ? '탈락' : (po.rounds.length - po.idx) + '라운드 남음') + '</div></div>' +
+      '<div class="pocard">' +
+      po.rounds.map((r, i) => {
+        const state = r.done ? (r.myW >= r.need ? 'win' : 'lose') : (i === po.idx ? 'now' : 'next');
+        const sc = r.myW || r.oppW ? '<span class="psscore">' + r.myW + ' : ' + r.oppW + '</span>' : '';
+        return '<div class="poround ' + state + '">' +
+          '<span class="porank">' + (r.done ? (r.myW >= r.need ? '승' : '패') : (i === po.idx ? '진행' : '—')) + '</span>' +
+          '<span class="poname">' + esc(r.name) + '</span>' +
+          '<span class="poopp">' + esc(r.oppShort) + '</span>' + sc + '</div>';
+      }).join('') +
+      '</div></div>'
+    : '';
 
   return '<div class="bcast">' +
     '<span class="live"><i></i>생중계</span>' +
@@ -817,6 +1236,8 @@ function hubHTML() {
 
     '<div class="strip">' + stripCells + '</div>' +
 
+    (poLive ? poSection + lgSection : lgSection + poSection) +
+
     '<div class="section">' +
     '<div class="sec-head"><h2>능력치</h2><div class="ov"><b>' + ov + '</b> 종합</div></div>' +
     '<div class="stats">' + statRows + '</div>' +
@@ -831,6 +1252,99 @@ function hubHTML() {
 
     '<div class="foot"><span class="fnote">' + esc(G.team.name) + ' · ' + stageLabel() + '<br>커리어 ' + G.career.m + '경기 ' + G.career.w + '승 ' + G.career.l + '패 · ' + G.career.pts + '점</span>' +
     '<button class="linkbtn" id="resetlink">새 커리어 시작</button></div>';
+}
+
+/* ----------------------------- league result ------------------------------ */
+function leagueTableHTML(lg) {
+  let html = '<div class="lgtable">' +
+    '<div class="lgrow hd"><span class="rk">#</span><span class="tn">팀</span>' +
+    '<span class="num">경기</span><span class="num">승</span><span class="num">패</span><span class="num pts">승점</span></div>';
+  lg.rows.forEach((r, i) => {
+    const rank = i + 1;
+    html += '<div class="lgrow' + (r.me ? ' me' : '') + '">' +
+      '<span class="rk">' + rank + '</span>' +
+      '<span class="tn">' + esc(r.name) + '</span>' +
+      '<span class="num">' + r.m + '</span>' +
+      '<span class="num">' + r.w + '</span>' +
+      '<span class="num">' + r.l + '</span>' +
+      '<span class="num pts">' + r.pts + '</span></div>';
+  });
+  return html + '</div>';
+}
+
+function seasonRecordHTML(lg) {
+  const r = lg.rec;
+  const cells = [
+    { l: '득점', v: r.pts },
+    { l: '경기당 득점', v: lg.avg },
+    { l: '공격성공률', v: r.att ? lg.atkPct + '%' : '—' },
+    { l: '디그', v: r.dig },
+    { l: '블로킹', v: r.blk },
+    { l: '서브에이스', v: r.ace }
+  ];
+  return '<div class="recdcard">' + cells.map(c =>
+    '<div class="recd"><div class="rv">' + c.v + '</div><div class="rl">' + c.l + '</div></div>').join('') + '</div>';
+}
+
+function highlightsHTML(lg) {
+  if (!lg.highlights || !lg.highlights.length) return '';
+  return '<div class="hlcard">' + lg.highlights.map(h =>
+    '<div class="hl"><span class="hi">' + h.ic + '</span><div class="hb"><b>' + esc(h.t) + '</b>' +
+    '<span class="hd2">' + esc(h.d) + '</span></div></div>').join('') + '</div>';
+}
+
+function leagueHTML() {
+  const lg = G.season.lg;
+  const po = G.season.po;
+  const qual = !!(po && po.rounds && po.rounds.length);
+  const first = qual ? po.rounds[0] : null;
+  return '<div class="evscreen">' +
+    '<div class="evhead"><div class="evkick">' + lg.year + ' 시즌 · ' + esc(lg.name) + '</div>' +
+    '<h2>정규리그 <em>최종 순위</em></h2>' +
+    '<p>' + lg.games + '경기 정규리그를 모두 치렀습니다.<br>' +
+    (qual ? first.name + ' 진출 · 상대 <b>' + esc(first.oppShort) + '</b>' : '아쉽게 포스트시즌 진출에 실패했습니다.') + '</p></div>' +
+    '<div class="kv" style="margin-top:12px">' +
+    '<div class="k"><div class="kk">최종 순위</div><div class="vv" style="color:var(--accent)">' + lg.rank + '위</div></div>' +
+    '<div class="k"><div class="kk">정규리그 전적</div><div class="vv" style="font-size:16px">' + lg.my.w + '승 ' + lg.my.l + '패</div></div>' +
+    '<div class="k"><div class="kk">승점</div><div class="vv">' + lg.my.pts + '</div></div>' +
+    '<div class="k"><div class="kk">시즌 득점</div><div class="vv">' + lg.rec.pts + '</div></div>' +
+    '</div>' +
+
+    '<div class="section" style="margin-top:18px">' +
+    '<div class="sec-head"><h2>최종 순위표</h2><div class="ov">' + lg.rows.length + '개 팀 · ' + lg.games + '경기</div></div>' +
+    leagueTableHTML(lg) +
+    '<div class="lgnote">상위 ' + ((po && po.cut) || 4) + '팀 포스트시즌 진출</div>' +
+    '</div>' +
+
+    '<div class="section">' +
+    '<div class="sec-head"><h2>내 시즌 개인 기록</h2><div class="ov">' + POS[G.pos].name + '</div></div>' +
+    seasonRecordHTML(lg) +
+    '</div>' +
+
+    '<div class="section">' +
+    '<div class="sec-head"><h2>주요 경기 하이라이트</h2><div class="ov">' + lg.my.m + '경기</div></div>' +
+    highlightsHTML(lg) +
+    '</div>' +
+
+    '<div id="lgbtn" style="margin-top:20px">' +
+    '<button class="btn" id="lgnext">' + (qual ? first.name + ' 진행' : '시즌 결산') + '</button>' +
+    '</div></div>';
+}
+
+function bindLeague() {
+  const b = $('#lgnext');
+  if (!b) return;
+  b.onclick = () => {
+    const po = G.season.po;
+    if (po && po.rounds && po.rounds.length) {
+      G.turn = 1;
+      UI.screen = 'hub';
+      save();
+      render();
+    } else {
+      endSeasonNow();
+    }
+  };
 }
 
 function nextOppName() {
@@ -860,9 +1374,50 @@ function bindHub() {
 function onAction(act) {
   if (UI.busy) return;
   if (act === 'train') openTrain();
-  else if (act === 'match') doMatch();
   else if (act === 'rest') doRest();
   else if (act === 'media') openMedia();
+  else if (act === 'league') runLeague();
+  else if (act === 'post') startPostMatch();
+  else if (act === 'seasonend') endSeasonNow();
+  else if (act === 'treat') {
+    G.injuryOut = Math.max(0, G.injuryOut - 1);
+    G.fatigue = clamp(G.fatigue - 12, 0, 100);
+    save();
+    toast(G.injuryOut > 0 ? '재활 중 · 결장 ' + G.injuryOut + '턴' : '부상 회복 완료');
+    render();
+  }
+  else if (act === 'leagueview') { UI.screen = 'league'; render(); }
+}
+
+/* 정규리그 36/12/8경기 자동 진행 */
+function runLeague() {
+  if (UI.busy || G.season.lg) return;
+  UI.busy = true;
+  const cfg = stageLeague();
+  toast(cfg.name + ' ' + cfg.games + '경기 진행 중…');
+  setTimeout(() => {
+    const res = simRegularSeason();
+    applySeasonResult(res);
+    UI.busy = false;
+    UI.screen = 'league';
+    save();
+    render();
+  }, 480);
+}
+
+/* 포스트시즌 / 결승전 한 경기를 실시간 중계로 진행 */
+function startPostMatch() {
+  const po = G.season.po;
+  const r = poRound();
+  if (!po || !r || po.done || UI.busy) return;
+  if (G.injuryOut > 0) { toast('부상으로 결장 중입니다'); return; }
+  const kind = G.stage === 'hs' ? 'hs-cup' : G.stage === 'college' ? 'col-cup'
+    : isOverseas() ? 'os-cup' : 'pro-playoff';
+  startMatch(kind, {
+    opp: { name: r.oppName, short: r.oppShort, rating: r.oppRating, players: oppPlayers(6, isOverseas()) },
+    title: r.name + ' ' + (r.myW + r.oppW + 1) + '차전',
+    post: true
+  });
 }
 
 /* --------------------------------- actions -------------------------------- */
@@ -930,6 +1485,7 @@ async function doTrain(g, eff) {
   });
   G.fatigue = clamp(G.fatigue + g.fat, 0, 100);
   G.injuryRisk = clamp(G.injuryRisk + (g.id === 'phy' ? 5 : 3), 0, 100);
+  G.season.prep.train = (G.season.prep.train || 0) + 1;
   if (g.id === 'atk' && G.hand === 'L' && Math.random() < 0.25) {
     G.stats.serve = clamp(G.stats.serve + 1, 1, 99);
     gains.push(row('왼손 서브 감각', '+1', 'gold'));
@@ -944,6 +1500,7 @@ async function doTrain(g, eff) {
 
 function doRest() {
   const before = G.fatigue;
+  G.season.prep.rest = (G.season.prep.rest || 0) + 1;
   G.fatigue = clamp(G.fatigue - 35, 0, 100);
   G.injuryRisk = clamp(G.injuryRisk - 14, 0, 100);
   G.stats.mental = clamp(G.stats.mental + 1, 1, 99);
@@ -985,6 +1542,7 @@ function openMedia() {
 
 async function doMedia(o) {
   UI.busy = true;
+  G.season.prep.media = (G.season.prep.media || 0) + 1;
   const rows = [];
   if (o.id === 'interview') {
     const g = rnd(4, 9) + (G.popularity > 60 ? 2 : 0);
@@ -1028,7 +1586,6 @@ async function doMedia(o) {
 }
 
 function finishAction() {
-  advanceCalendar();
   save();
   UI.screen = 'hub';
   render();
@@ -1094,7 +1651,7 @@ function detIndex(n, salt) {
 
 function rallyP() {
   const my = overall() * 0.62 + G.team.rating * 0.38;
-  const opp = M.opp.rating;
+  const opp = Number(M.opp.rating) || 70;
   let p = 0.5 + (my - opp) / 150;
   p -= G.fatigue * 0.0011;
   if (isOverseas() && G.adapt < 70) p -= (70 - G.adapt) * 0.0014;
@@ -1122,6 +1679,7 @@ function startMatch(kind, opts) {
     a: 0, b: 0, pts: 0, kills: 0,
     clutch: 0, speed: RALLY_MS, over: false, lastWin: true,
     noAdvance: !!(opts && opts.noAdvance),
+    post: !!(opts && opts.post),
     title: (opts && opts.title) || KIND_META[kind].label
   };
   renderMatchScreen();
@@ -1141,10 +1699,10 @@ function renderMatchScreen() {
   const app = $('#app');
   const meta = KIND_META[M.kind];
   let title = M.title;
-  if (M.kind === 'os-cup' && leagueOf()) title = leagueOf().cup;
-  if (M.kind === 'os-league' && leagueOf()) title = leagueOf().name + ' 리그전';
-  if (M.kind === 'pro-league' && G.team.league === '실업 배구') title = '실업 리그전';
-  if (M.kind === 'pro-playoff' && G.team.league === '실업 배구') title = '실업 챔피언전';
+  if (!M.post) {
+    if (M.kind === 'os-cup' && leagueOf()) title = leagueOf().cup;
+    if (M.kind === 'os-league' && leagueOf()) title = leagueOf().name + ' 리그전';
+  }
   app.innerHTML =
     '<div class="mtop">' +
     '<span class="live"><i></i>생중계</span>' +
@@ -1404,18 +1962,20 @@ function applyMatchResult(win) {
     }
   }
 
-  if (win) {
-    if (kind === 'hs-cup') { G.trophy.cup++; G.season.titles++; addAward('전국체전 우승'); rows.push(row('트로피', '전국체전 우승', 'gold')); }
-    if (kind === 'col-cup') { G.season.titles++; addAward('U-리그 챔피언'); rows.push(row('트로피', 'U-리그 우승', 'gold')); }
-    if (kind === 'pro-playoff') {
-      G.trophy.league++; G.season.titles++;
-      addAward(isSemi() ? '실업 챔피언' : 'V-리그 챔피언');
-      rows.push(row('트로피', (isSemi() ? '실업' : 'V-리그') + ' 우승', 'gold'));
+  if (!M.post) {
+    if (win) {
+      if (kind === 'hs-cup') { G.trophy.cup++; G.season.titles++; addAward('전국체전 우승'); rows.push(row('트로피', '전국체전 우승', 'gold')); }
+      if (kind === 'col-cup') { G.season.titles++; addAward('U-리그 챔피언'); rows.push(row('트로피', 'U-리그 우승', 'gold')); }
+      if (kind === 'pro-playoff') {
+        G.trophy.league++; G.season.titles++;
+        addAward(isSemi() ? '실업 챔피언' : 'V-리그 챔피언');
+        rows.push(row('트로피', (isSemi() ? '실업' : 'V-리그') + ' 우승', 'gold'));
+      }
+      if (kind === 'os-cup') { G.trophy.intl++; G.season.titles++; addAward('국제 클럽대회 우승'); rows.push(row('트로피', '국제대회 우승', 'gold')); }
+      if (kind === 'intl') { G.trophy.intl++; G.nationalGames++; addAward('국가대표 국제대회 우승'); rows.push(row('트로피', '국제대회 우승', 'gold')); }
+    } else if (kind === 'intl') {
+      G.nationalGames++;
     }
-    if (kind === 'os-cup') { G.trophy.intl++; G.season.titles++; addAward('국제 클럽대회 우승'); rows.push(row('트로피', '국제대회 우승', 'gold')); }
-    if (kind === 'intl') { G.trophy.intl++; G.nationalGames++; addAward('국가대표 국제대회 우승'); rows.push(row('트로피', '국제대회 우승', 'gold')); }
-  } else if (kind === 'intl') {
-    G.nationalGames++;
   }
 
   if (G.stage === 'pro' && win) {
@@ -1443,17 +2003,42 @@ async function finishMatch() {
   const rows = applyMatchResult(win);
   const score = M.sets.map(s => s.a + ':' + s.b).join('  ');
   const kind = M.kind;
-  const title = win ? '경기 승리' : '경기 패배';
-  const sub = esc(G.team.short) + ' <b style="color:var(--accent)">' + M.mySets + '</b> : <b style="color:var(--danger)">' + M.oppSets + '</b> ' + esc(M.opp.short) +
-    '<br><span style="color:var(--dim);font-size:12.5px">세트 스코어 ' + score + ' · 나의 득점 ' + M.pts + '점</span>';
-
+  const mySets = M.mySets, oppSets = M.oppSets, myPts = M.pts;
+  const oppShort = M.opp.short;
+  const post = !!M.post;
+  const info = post ? recordPostGame(win, mySets, oppSets) : null;
   const noAdvance = !!M.noAdvance;
+
+  let title = win ? '경기 승리' : '경기 패배';
+  let sub = esc(G.team.short) + ' <b style="color:var(--accent)">' + mySets + '</b> : <b style="color:var(--danger)">' + oppSets + '</b> ' + esc(oppShort) +
+    '<br><span style="color:var(--dim);font-size:12.5px">세트 스코어 ' + score + ' · 나의 득점 ' + myPts + '점</span>';
+  if (info) {
+    if (info.title) title = info.title + ' 달성!';
+    else if (info.seriesWon) title = '시리즈 승리';
+    else if (info.seriesLost) title = '시리즈 패배';
+    sub = esc(G.team.short) + ' <b style="color:var(--accent)">' + mySets + '</b> : <b style="color:var(--danger)">' + oppSets + '</b> ' + esc(oppShort) +
+      '<br><span style="color:var(--dim);font-size:12.5px">' + info.roundName + ' ' + info.myW + ' : ' + info.oppW +
+      ' (' + (info.need === 1 ? '단판' : info.need + '선승제') + ') · 나의 득점 ' + myPts + '점</span>' +
+      (info.next ? '<br><span style="color:var(--muted);font-size:13px">다음 · ' + esc(info.next.name) + ' vs ' + esc(info.next.oppShort) + '</span>' : '') +
+      (info.champion ? '<br><span style="color:var(--amber);font-size:13.5px">🏆 시즌 우승을 확정했습니다!</span>' : '') +
+      (info.eliminated ? '<br><span style="color:var(--danger);font-size:13px">포스트시즌에서 탈락했습니다.</span>' : '');
+  }
+
   M = null;
   UI.screen = 'hub';
   await showResultSheet({ title: title, sub: sub, rows: rows.join(''), btn: '계속' });
   UI.busy = false;
   if (noAdvance) { save(); render(); }
-  else finishAction();
+  else if (post) {
+    if (info && info.seasonOver) {
+      toast(info.champion ? '🏆 시즌 우승!' : '시즌 종료 · 결산으로 이동');
+      endSeasonNow();
+    } else {
+      save();
+      render();
+      if (info && info.next) toast('다음 상대 · ' + info.next.oppShort);
+    }
+  } else finishAction();
 }
 
 /* ------------------------------- pending events --------------------------- */
@@ -1478,6 +2063,8 @@ function seasonHTML(d) {
     : d.stage === 'college' ? ('대학 ' + (d.colYear || 1) + '년차')
       : ('고' + d.yearIndex);
   const rows =
+    (d.lgName ? row('정규리그', d.lgRank + '위 / ' + d.lgTeams + '팀 · ' + d.lgW + '승 ' + d.lgL + '패 · ' + d.lgPts + '승점', d.lgRank <= 4 ? 'up' : '') : '') +
+    (d.lgName ? row('포스트시즌', d.poTxt, d.poTxt === '우승' ? 'gold' : d.poTxt === '탈락' ? 'down' : '') : '') +
     row('경기', d.m + '경기 ' + d.w + '승 ' + (d.m - d.w) + '패') +
     row('시즌 득점', d.pts + '점') +
     row('팬 인기도', '+' + d.popGain, 'up') +
@@ -1485,7 +2072,7 @@ function seasonHTML(d) {
     (d.isPro ? row('연봉 수령', wonText(d.earned), 'gold') : '') +
     (d.isPro && d.newSalary ? row('다음 시즌 연봉', salaryFmt(d.newSalary), 'up') : '');
 
-  const headline = d.awards.indexOf('MVP') >= 0 ? 'MVP' : d.awards.length ? d.awards[0] : d.perf >= 70 ? '최고의 시즌' : '시즌 종료';
+  const headline = d.awards.indexOf('MVP') >= 0 ? 'MVP' : d.poTxt === '우승' ? '우승' : d.awards.length ? d.awards[0] : d.perf >= 70 ? '최고의 시즌' : '시즌 종료';
   return '<div class="evscreen">' +
     '<div class="evhead"><div class="evkick">' + yr + ' 시즌</div>' +
     '<h2>' + title + ' <em>' + headline + '</em></h2>' +

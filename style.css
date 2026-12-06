@@ -34,6 +34,7 @@ body{
   background:var(--bg-deep);
   color:var(--ink);
   font-family:Pretendard,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  font-weight:500;
   -webkit-font-smoothing:antialiased;
   -webkit-text-size-adjust:100%;
   min-height:100dvh;
@@ -515,5 +516,69 @@ input{font-family:inherit}
   box-shadow:0 8px 24px rgba(2,6,16,.4);
 }
 .toast.in{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ============================================================
+   v4 — 정규리그 순위표 · 개인 기록 · 포스트시즌 카드
+   ============================================================ */
+.lgtable{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel-inset)}
+.lgrow{
+  display:grid;grid-template-columns:26px 1fr 32px 26px 26px 38px;gap:4px;align-items:center;
+  padding:9px 10px;border-bottom:1px solid var(--line2);font-size:13.5px;
+}
+.lgrow:last-child{border-bottom:0}
+.lgrow.hd{background:rgba(148,163,184,.10);color:var(--muted);font-size:11.5px;padding:8px 10px}
+.lgrow .rk{font-family:'Barlow Condensed',sans-serif;font-size:15px;color:var(--dim);text-align:center}
+.lgrow .tn{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.lgrow .num{font-family:'Barlow Condensed',sans-serif;font-size:14px;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted)}
+.lgrow .num.pts{color:var(--ink)}
+.lgrow.me{background:rgba(96,165,250,.14);box-shadow:inset 3px 0 0 var(--accent)}
+.lgrow.me .tn,.lgrow.me .rk{color:var(--ink)}
+.lgrow.me .num.pts{color:#93c5fd}
+.lgnote{margin-top:7px;font-size:11.5px;color:var(--faint);text-align:right}
+
+.recdcard{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.recd{background:var(--panel-inset);padding:11px 12px;min-width:0}
+.recd .rv{font-family:'Barlow Condensed',sans-serif;font-size:20px;line-height:1.2;white-space:nowrap}
+.recd .rl{font-size:11.5px;color:var(--dim);margin-top:3px}
+
+.hlcard{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel-inset)}
+.hl{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-bottom:1px solid var(--line2)}
+.hl:last-child{border-bottom:0}
+.hl .hi{font-size:15px;line-height:1.4}
+.hl .hb{min-width:0}
+.hl .hb b{display:block;font-size:13.5px;color:var(--ink)}
+.hl .hd2{display:block;font-size:12px;color:var(--dim);margin-top:2px}
+
+.pocard{border:1px solid rgba(251,191,36,.32);border-radius:13px;overflow:hidden;background:linear-gradient(180deg,rgba(251,191,36,.08),rgba(251,191,36,.01)),var(--panel-inset)}
+.poround{display:grid;grid-template-columns:40px 1fr auto auto;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line2);font-size:13px}
+.poround:last-child{border-bottom:0}
+.poround .porank{font-size:11px;text-align:center;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:2px 0}
+.poround .poname{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.poround .poopp{font-size:12px;color:var(--dim);white-space:nowrap}
+.poround .psscore{font-family:'Barlow Condensed',sans-serif;font-size:15px;color:var(--ink);min-width:38px;text-align:right}
+.poround.win{background:rgba(52,211,153,.09)}
+.poround.win .porank{color:var(--mint);border-color:rgba(52,211,153,.4)}
+.poround.lose .porank{color:var(--danger);border-color:rgba(248,113,113,.4)}
+.poround.now{background:rgba(251,191,36,.12)}
+.poround.now .porank{color:var(--amber);border-color:rgba(251,191,36,.45)}
+.poround.now .poname{color:var(--ink)}
+
+/* ============================================================
+   v4 — 모바일 가독성: 폰트 두께 전체 한 단계 이상 상향
+   본문 400→500 · 보조 라벨 500→600 · 제목/수치/버튼 700→800
+   ============================================================ */
+body{font-weight:500}
+.lbl,.badge,.chip,.cell .cs,.foot .fnote,.act .as,.tact .td,.fline .fs,
+.bcast-round,.mtop .mk span,.setline .sl-r,.setline .sl-l,.poscard .pt,
+.segbtn .ss,.schoolcard span,.kv .k .kk,.offer .orow span,.dpick .dn,
+.rrow .rk,.srow .sn,.lgrow.hd,.lgnote,.recd .rl,.hl .hd2{font-weight:600}
+.bcast-title,.teamline,.sh-sub,.hint,.evhead p,.poscard .pk,.poround .poopp,
+.fline .ft,.hero .kicker,.hero p,.act .as,.cell .cs,.chip,.badge,.brow .bt{font-weight:600}
+.srow.key .sn{font-weight:800}
+.sec-head h2{font-weight:800}
+.act .at,.sh-title,.evhead h2,.poscard .pn,.segbtn .sl,.btn,.teamrow .tname{font-weight:800}
+.cell .cv,.srow .sv,.rrow .rv,.kv .k .vv,.brow .bs,.clutch-score,.tact .pc b,
+.offer .orow b,.recd .rv,.poround .psscore,.lgrow .num,.lgrow .rk,.dpick .dwho{font-weight:800}
+.fline.me b,.fline.opp .ft b{font-weight:700}
 
 @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important}}
