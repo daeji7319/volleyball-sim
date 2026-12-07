@@ -8509,7 +8509,11 @@ function openHofModal(initFilter) {
     };
   }
 
-  loadList();
+  if (G && (G.stage === 'pro' || G.stage === 'retired')) {
+    hofSyncPlayer(true).then(() => loadList());
+  } else {
+    loadList();
+  }
 }
 
 (function boot() {
@@ -8520,4 +8524,7 @@ function openHofModal(initFilter) {
   initHeader();
   accInit();
   applyLang();     /* 저장해 둔 언어로 시작 — KO 면 아무 일도 하지 않는다 */
+  if (G && (G.stage === 'pro' || G.stage === 'retired')) {
+    setTimeout(() => hofSyncPlayer(true), 300);
+  }
 })();
