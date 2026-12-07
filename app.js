@@ -3589,34 +3589,40 @@ function resetGame() {
 
 const PHYS_RANGES = {
   M: {
-    OH: { h: [185, 198], bmi: [21.2, 23.8] },
-    OP: { h: [190, 204], bmi: [21.6, 24.4] },
-    MB: { h: [195, 210], bmi: [20.8, 23.5] },
-    S:  { h: [180, 194], bmi: [20.8, 23.2] },
-    L:  { h: [170, 183], bmi: [20.8, 23.2] }
+    OH: { avg: 191, bmi: [21.5, 23.5] },
+    OP: { avg: 195, bmi: [21.8, 24.0] },
+    MB: { avg: 199, bmi: [21.0, 23.2] },
+    S:  { avg: 186, bmi: [21.0, 23.0] },
+    L:  { avg: 176, bmi: [21.0, 23.0] }
   },
   F: {
-    OH: { h: [175, 188], bmi: [19.8, 22.2] },
-    OP: { h: [178, 193], bmi: [20.2, 22.8] },
-    MB: { h: [183, 196], bmi: [19.5, 22.0] },
-    S:  { h: [170, 183], bmi: [19.5, 22.0] },
-    L:  { h: [160, 173], bmi: [19.5, 22.0] }
+    OH: { avg: 180, bmi: [20.0, 22.0] },
+    OP: { avg: 183, bmi: [20.3, 22.5] },
+    MB: { avg: 187, bmi: [19.8, 21.8] },
+    S:  { avg: 175, bmi: [19.8, 21.8] },
+    L:  { avg: 166, bmi: [19.8, 21.8] }
   }
 };
+const NAT_H_OFFSET = { KR: 0, JP: -2, BR: 3, TR: 4, IT: 4, US: 4, PL: 5 };
 
-function rollPhysique(posKey, gender) {
+function rollPhysique(posKey, gender, natCode, isProdigy) {
   const g = gender === 'F' ? 'F' : 'M';
   const cfg = (PHYS_RANGES[g] && PHYS_RANGES[g][posKey]) || PHYS_RANGES[g].OH;
-  const h = Math.round((rnd(cfg.h[0], cfg.h[1]) + rnd(cfg.h[0], cfg.h[1])) / 2);
+  const off = NAT_H_OFFSET[(natCode || 'KR').toUpperCase()] ?? 2;
+  const midH = cfg.avg + off;
+  const delta = isProdigy
+    ? (posKey === 'L' ? rnd(-3, 2) : rnd(7, 11))
+    : Math.round((rnd(-3, 3) + rnd(-2, 2)) / 2);
+  const h = midH + delta;
   const bmi = (cfg.bmi[0] + cfg.bmi[1]) / 2 + ((Math.random() + Math.random()) / 2 - 0.5) * (cfg.bmi[1] - cfg.bmi[0]);
   const w = Math.round(bmi * (h / 100) * (h / 100));
-  return { height: h, weight: w, midH: (cfg.h[0] + cfg.h[1]) / 2, midBmi: (cfg.bmi[0] + cfg.bmi[1]) / 2 };
+  return { height: h, weight: w, midH: midH, midBmi: (cfg.bmi[0] + cfg.bmi[1]) / 2 };
 }
 
 function ensurePhysique(g) {
   if (!g) return null;
   if (!g.height || !g.weight) {
-    const ph = rollPhysique(g.pos || 'OH', g.gender || 'M');
+    const ph = rollPhysique(g.pos || 'OH', g.gender || 'M', g.nationality || 'KR', false);
     g.height = g.height || ph.height;
     g.weight = g.weight || ph.weight;
   }
@@ -3635,8 +3641,12 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
   const g = gender === 'F' ? 'F' : 'M';
   const nat = natInfo(nationality || 'KR').code;
   const nom = normNumber(number) || posDefaultNo(posKey);
+  const isProdigy = Math.random() < 0.05;
   const stats = {};
-  for (const k in p.base) stats[k] = clamp(p.base[k] + rnd(-3, 3), 1, GROW_CAP);
+  for (const k in p.base) {
+    const boost = isProdigy ? rnd(5, 9) + (p.keys.indexOf(k) >= 0 ? 2 : 0) : rnd(-3, 3);
+    stats[k] = clamp(p.base[k] + boost, 1, GROW_CAP);
+  }
   if (hand === 'L') {
     stats.spike = clamp(stats.spike + 2, 1, GROW_CAP);
     stats.serve = clamp(stats.serve + 2, 1, GROW_CAP);
@@ -3645,33 +3655,33 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
     stats.spike = clamp(stats.spike + 1, 1, GROW_CAP);
     stats.mental = clamp(stats.mental + 1, 1, GROW_CAP);
   }
-  const phys = rollPhysique(posKey, g);
+  const phys = rollPhysique(posKey, g, nat, isProdigy);
   const dh = phys.height - phys.midH;
-  if (dh >= 3) {
-    const b = dh >= 6 ? 3 : 2;
+  if (dh >= 2) {
+    const b = dh >= 7 ? 4 : dh >= 4 ? 2 : 1;
     stats.block = clamp(stats.block + b, 1, GROW_CAP);
     stats.spike = clamp(stats.spike + (dh >= 5 ? 2 : 1), 1, GROW_CAP);
-    stats.receive = clamp(stats.receive - (dh >= 6 ? 2 : 1), 1, GROW_CAP);
-  } else if (dh <= -3) {
-    const b = dh <= -6 ? 3 : 2;
+    if (!isProdigy) stats.receive = clamp(stats.receive - (dh >= 5 ? 2 : 1), 1, GROW_CAP);
+  } else if (dh <= -2) {
+    const b = dh <= -4 ? 2 : 1;
     stats.receive = clamp(stats.receive + b, 1, GROW_CAP);
-    stats.stamina = clamp(stats.stamina + (dh <= -5 ? 2 : 1), 1, GROW_CAP);
-    stats.block = clamp(stats.block - (dh <= -6 ? 2 : 1), 1, GROW_CAP);
+    stats.stamina = clamp(stats.stamina + 1, 1, GROW_CAP);
+    if (!isProdigy) stats.block = clamp(stats.block - 1, 1, GROW_CAP);
   }
   const bmi = phys.weight / ((phys.height / 100) * (phys.height / 100));
   const db = bmi - phys.midBmi;
-  if (db >= 0.9) {
+  if (db >= 0.8) {
     stats.spike = clamp(stats.spike + 1, 1, GROW_CAP);
     stats.serve = clamp(stats.serve + 1, 1, GROW_CAP);
-    stats.stamina = clamp(stats.stamina - 1, 1, GROW_CAP);
-  } else if (db <= -0.9) {
+    if (!isProdigy) stats.stamina = clamp(stats.stamina - 1, 1, GROW_CAP);
+  } else if (db <= -0.8) {
     stats.stamina = clamp(stats.stamina + 1, 1, GROW_CAP);
     stats.receive = clamp(stats.receive + 1, 1, GROW_CAP);
   }
   return {
     v: 4, created: Date.now(),
     name: name, pos: posKey, hand: hand, gender: g, nationality: nat, number: nom, jersey: nom, sitGame: false,
-    height: phys.height, weight: phys.weight,
+    height: phys.height, weight: phys.weight, prodigy: isProdigy,
     age: 16, stage: 'hs', yearIndex: 1, colYear: 0, proYear: 0, turn: 0,
     hsSchool: hsTeamByShort(school, g, nat).short, proStartYear: 0,
     stats: stats,
@@ -5076,6 +5086,7 @@ function bindCreate() {
     UI.screen = 'hub';
     render();
     window.scrollTo(0, 0);
+    if (G.prodigy) toast('🌟 희대의 레전드 유망주 탄생!');
   };
 }
 
@@ -5225,6 +5236,7 @@ function hubHTML() {
     (G.gender !== 'F' && G.stage === 'pro' && militaryLabel() ? '<span class="badge mil' + (G.military === 'served' || G.military === 'exempt' ? ' done' : '') + '">' + militaryLabel() + '</span>' : '') +
     '<span class="badge hand">' + (G.hand === 'L' ? '왼손' : '오른손') + '</span>' +
     '<span class="badge phys">' + physText() + '</span>' +
+    (G.prodigy ? '<span class="badge ovs">🌟 레전드 재능</span>' : '') +
     (ovs ? '<span class="badge ovs">' + L.key + ' · ' + leagueNameOf(L) + '</span>' : '') +
     (G.national ? '<span class="badge ovs">국가대표</span>' : '') +
     '</div>' +
