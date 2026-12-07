@@ -3781,6 +3781,7 @@ function endOfYear() {
     if (s.w >= 5 && G.season.titles > 0 && awards.indexOf(mvpName) < 0 && awards.indexOf(b7Name) < 0 && Math.random() < 0.5) awards.push(b7Name);
   }
   awards.forEach(a => addAward(a));
+  if (isPro) setTimeout(() => hofSyncPlayer(true), 50);
 
   const popGain = Math.round(clamp(perf * 11 + s.w * 0.8, 0, 15));
   if (popGain > 0) G.popularity = clamp(G.popularity + popGain, 0, 100);
@@ -4523,6 +4524,7 @@ function retireNow(note) {
   G.stage = 'retired';
   G.pending = [];
   save();
+  hofSyncPlayer(true);
   UI.screen = 'hub';
   render();
 }
@@ -4833,7 +4835,8 @@ function createProfileHTML() {
     '</div></div>' +
 
     '<div class="acts" style="margin-top:22px"><button class="act primary wide" id="nextbtn">' +
-    '<div class="at">다음: ' + (nat.code === 'KR' || nat.code === 'JP' ? '고교 선택' : '유스팀 선택') + '</div><div class="as">' + esc(natLeague(nat.code).hs) + (isEN() ? ' · choose from 8 teams' : ' 8팀 중에서 선택합니다') + '</div></button></div>'
+    '<div class="at">다음: ' + (nat.code === 'KR' || nat.code === 'JP' ? '고교 선택' : '유스팀 선택') + '</div><div class="as">' + esc(natLeague(nat.code).hs) + (isEN() ? ' · choose from 8 teams' : ' 8팀 중에서 선택합니다') + '</div></button></div>' +
+    '<div style="margin-top:10px"><button class="btn ghost" id="create-hof-btn" type="button">🏆 명예의 전당 · 전체 선수 Top 10</button></div>' +
     '<div class="foot"><span class="fnote">진행 상황은 자동 저장됩니다.<br>언제 닫아도 이어서 할 수 있어요.</span></div>' +
     '</div>';
 }
@@ -4919,6 +4922,8 @@ function bindCreate() {
     render();
     window.scrollTo(0, 0);
   };
+  const chof = $('#create-hof-btn');
+  if (chof) chof.onclick = () => openHofModal();
   const back = $('#backbtn');
   if (back) back.onclick = () => { UI.createStep = 1; render(); window.scrollTo(0, 0); };
   $$('[data-school]').forEach(b => b.onclick = () => {
@@ -5031,6 +5036,8 @@ function hubHTML() {
     actHTML += '<button class="act" data-act="shop">' + icon('trophy') +
       '<div class="at">자산 상점</div><div class="as">장비·코치·집·기부 · 보유 ' + wonText(G.assets) + '</div></button>';
   }
+  actHTML += '<button class="act" data-act="hof">' + icon('trophy') +
+    '<div class="at">명예의 전당 · Top 10</div><div class="as">전체 유저 선수 랭킹 · 내 기록 등록</div></button>';
 
   const stripCells =
     '<div class="cell' + (ovs ? ' gold' : '') + '"><div class="cv">' + salaryText() + '</div><div class="cs">연봉' + (ovs && G.salary ? ' · 약 ' + wonText(salaryKRW()) : '') + (G.stage === 'pro' && G.contractYears > 0 ? ' · ' + G.contractYears + '년 남음' : (G.stage === 'pro' && !isSemi() ? ' · FA 임박' : '')) + '</div></div>' +
@@ -5288,6 +5295,7 @@ function onAction(act) {
   else if (act === 'treat') doTreat();
   else if (act === 'trade') doTradeRequest();
   else if (act === 'shop') openShop();
+  else if (act === 'hof') openHofModal();
   else if (act === 'leagueview') { UI.screen = 'league'; render(); }
 }
 
@@ -7661,11 +7669,15 @@ function retireHTML() {
     row('최고 종합 능력', Math.round(c.peak)) +
     '</div></div>' +
     (awards ? '<div class="shelf" style="margin-top:12px">' + awards + '</div>' : '') +
-    '<div style="margin-top:20px"><button class="btn" id="newcareer">새 커리어 시작</button></div>' +
+    '<div style="margin-top:20px">' +
+    '<button class="btn ghost" id="retire-hof-btn" type="button" style="margin-bottom:10px">🏆 명예의 전당 · Top 10 보기</button>' +
+    '<button class="btn" id="newcareer">새 커리어 시작</button></div>' +
     '</div>';
 }
 
 function bindRetire() {
+  const h = $('#retire-hof-btn');
+  if (h) h.onclick = () => openHofModal('retired');
   const b = $('#newcareer');
   if (b) b.onclick = () => resetGame();
 }
@@ -8307,6 +8319,197 @@ function initHeader() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refreshVisitors();
   });
+}
+
+/* --------------------------- 명예의 전당 · Top 10 --------------------------- */
+const HOF_TABLE = 'volleyball_hall_of_fame';
+
+function hofEnsureKey() {
+  if (!G) return null;
+  if (!G.hofKey) {
+    G.hofKey = 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    save();
+  }
+  return G.hofKey;
+}
+
+function hofCalc(g) {
+  if (!g) return null;
+  const ov = Math.round(overall());
+  const peak = Math.round(Math.max((g.career && g.career.peak) || 0, ov));
+  const titles = ((g.trophy && g.trophy.cup) || 0) + ((g.trophy && g.trophy.league) || 0) + ((g.trophy && g.trophy.intl) || 0);
+  const mvps = ((g.career && g.career.awards) || []).filter(a => a.name === 'MVP').length;
+  const m = (g.intlCareer && g.intlCareer.medals) || {};
+  const intlMedals = (m['금'] || 0) + (m['은'] || 0) + (m['동'] || 0);
+  const totalPts = Math.round(g.pos === 'L'
+    ? (((g.career && g.career.rcvOk) || 0) + ((g.career && g.career.dig) || 0))
+    : ((g.career && g.career.pts) || 0));
+  const careerScore = peak * 10 + titles * 120 + mvps * 100 + intlMedals * 90 + (g.proYear || 0) * 15 + Math.min(300, Math.floor(totalPts / 100));
+  return {
+    player_key: hofEnsureKey(),
+    player_name: g.name || '선수',
+    gender: g.gender === 'F' ? 'F' : 'M',
+    pos: g.pos || 'OH',
+    nationality: (g.nationality || 'KR').toUpperCase(),
+    team_name: (g.team && (g.team.short || g.team.name)) || '',
+    age: Math.round(g.age || 19),
+    ovr: ov,
+    peak_ovr: peak,
+    career_score: Math.round(careerScore),
+    titles: titles,
+    mvps: mvps,
+    intl_medals: intlMedals,
+    total_pts: totalPts,
+    retired: g.stage === 'retired',
+    summary: { proYear: g.proYear || 0, w: (g.career && g.career.w) || 0, m: (g.career && g.career.m) || 0 }
+  };
+}
+
+async function hofSyncPlayer(silent) {
+  if (!G) return { ok: false, error: 'no_player' };
+  const row = hofCalc(G);
+  row.updated_at = new Date().toISOString();
+  try {
+    const res = await fetch(SB_URL + '/rest/v1/' + HOF_TABLE + '?on_conflict=player_key', {
+      method: 'POST',
+      headers: {
+        apikey: SB_KEY,
+        Authorization: 'Bearer ' + SB_KEY,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify(row)
+    });
+    if (!res.ok) {
+      if (!silent) toast('랭킹 등록에 실패했어요 (' + res.status + ')');
+      return { ok: false, status: res.status };
+    }
+    if (!silent) toast('명예의 전당에 내 기록이 반영되었어요!');
+    return { ok: true };
+  } catch (e) {
+    if (!silent) toast(NET_MSG);
+    return { ok: false, error: 'network' };
+  }
+}
+
+async function hofFetch(filter) {
+  let q = SB_URL + '/rest/v1/' + HOF_TABLE + '?select=player_key,player_name,gender,pos,nationality,team_name,age,ovr,peak_ovr,career_score,titles,mvps,intl_medals,total_pts,retired&order=career_score.desc,peak_ovr.desc&limit=10';
+  if (filter === 'M' || filter === 'F') q += '&gender=eq.' + filter;
+  else if (filter === 'retired') q += '&retired=eq.true';
+  const res = await fetch(q, {
+    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return await res.json();
+}
+
+function openHofModal(initFilter) {
+  let wrap = $('#hof-wrap');
+  if (wrap) wrap.remove();
+  let curFilter = initFilter || 'all';
+  const en = isEN();
+
+  wrap = document.createElement('div');
+  wrap.className = 'acct-wrap';
+  wrap.id = 'hof-wrap';
+  wrap.innerHTML =
+    '<div class="acct-sheet" role="dialog" aria-modal="true" aria-labelledby="hof-title">' +
+    '<div class="acct-head">' +
+    '<div class="acct-title" id="hof-title">' + (en ? '🏆 Hall of Fame · Top 10' : '🏆 명예의 전당 · Top 10') + '</div>' +
+    '<button class="acct-x" id="hof-close" type="button" aria-label="닫기">✕</button>' +
+    '</div>' +
+    '<div class="acct-lead">' + (en
+      ? 'Top 10 players across all users, ranked by Career Score (Peak OVR, titles, MVPs, national medals & stats).'
+      : '모든 유저의 선수를 합산한 <b>커리어 점수 Top 10</b>이에요. (최고 OVR·우승·MVP·국대 메달·누적 기록 반영)') +
+    '</div>' +
+    '<div class="hof-tabs">' +
+    '<button class="hof-tab on" data-hf="all" type="button">' + (en ? 'All Top 10' : '전체 Top 10') + '</button>' +
+    '<button class="hof-tab" data-hf="M" type="button">' + (en ? 'Men' : '남자부') + '</button>' +
+    '<button class="hof-tab" data-hf="F" type="button">' + (en ? 'Women' : '여자부') + '</button>' +
+    '<button class="hof-tab" data-hf="retired" type="button">' + (en ? 'Retired' : '은퇴 레전드') + '</button>' +
+    '</div>' +
+    (G ? (function () {
+      const me = hofCalc(G);
+      return '<div class="hof-me">' +
+        '<div class="hof-me-info"><b>' + esc(me.player_name) + '</b> (' + POS[me.pos].code + ' · ' + esc(me.team_name) + ')<br>' +
+        (en ? 'Score ' : '커리어 점수 ') + '<b>' + me.career_score.toLocaleString('ko-KR') + '</b> · Peak ' + me.peak_ovr + '</div>' +
+        '<button class="btn ghost" id="hof-push" type="button" style="width:auto;padding:7px 11px;font-size:12px">' + (en ? 'Submit' : '내 기록 등록') + '</button>' +
+        '</div>';
+    })() : '') +
+    '<div class="hof-list" id="hof-list"><div class="hof-empty">' + (en ? 'Loading rankings…' : '랭킹을 불러오는 중…') + '</div></div>' +
+    '</div>';
+
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add('in'));
+
+  const close = () => {
+    wrap.classList.remove('in');
+    setTimeout(() => { if (wrap.parentNode) wrap.remove(); }, 220);
+  };
+  $('#hof-close').onclick = close;
+  wrap.onclick = e => { if (e.target === wrap) close(); };
+
+  async function loadList() {
+    const box = $('#hof-list');
+    if (!box) return;
+    box.innerHTML = '<div class="hof-empty">' + (en ? 'Loading rankings…' : '랭킹을 불러오는 중…') + '</div>';
+    try {
+      const rows = await hofFetch(curFilter);
+      if (!rows || !rows.length) {
+        box.innerHTML = '<div class="hof-empty">' + (en ? 'No players registered yet. Be the first!' : '아직 등록된 선수가 없어요.<br>첫 번째 레전드로 이름을 올려 보세요!') + '</div>';
+        return;
+      }
+      const myKey = G && G.hofKey;
+      box.innerHTML = rows.map((r, idx) => {
+        const rk = idx + 1;
+        const rkCls = rk === 1 ? ' top1' : rk === 2 ? ' top2' : rk === 3 ? ' top3' : '';
+        const rkTxt = rk === 1 ? '🥇' : rk === 2 ? '🥈' : rk === 3 ? '🥉' : rk;
+        const mine = myKey && r.player_key === myKey ? ' mine' : '';
+        const fl = flagHTML(r.nationality || 'KR');
+        const subParts = [r.team_name || (r.gender === 'F' ? '여자부' : '남자부')];
+        if (r.titles) subParts.push((en ? 'Titles ' : '우승 ') + r.titles);
+        if (r.mvps) subParts.push('MVP ' + r.mvps);
+        if (r.intl_medals) subParts.push((en ? 'Medals ' : '메달 ') + r.intl_medals);
+        return '<div class="hof-row' + mine + '">' +
+          '<div class="hof-rk' + rkCls + '">' + rkTxt + '</div>' +
+          '<div class="hof-main">' +
+          '<div class="hof-name">' + fl + ' <span>' + esc(r.player_name) + '</span>' +
+          '<span class="hof-pos">' + esc(r.pos) + '</span>' +
+          (r.retired ? '<span class="hof-badge">' + (en ? 'RET' : '은퇴') + '</span>' : '') +
+          '</div>' +
+          '<div class="hof-sub">' + esc(subParts.join(' · ')) + '</div>' +
+          '</div>' +
+          '<div class="hof-sc">' +
+          '<div class="hof-pts">' + Number(r.career_score || 0).toLocaleString('ko-KR') + (en ? ' pt' : '점') + '</div>' +
+          '<div class="hof-ovr">Peak ' + r.peak_ovr + ' · ' + (en ? 'Age ' : '만 ') + r.age + (en ? '' : '세') + '</div>' +
+          '</div>' +
+          '</div>';
+      }).join('');
+    } catch (e) {
+      box.innerHTML = '<div class="hof-empty">' + (en ? 'Could not load rankings. Check network or browser.' : '랭킹을 불러오지 못했어요.<br>(미니앱 내부에서는 외부 서버 연결이 막혀 있어 브라우저에서 확인하실 수 있어요.)') + '</div>';
+    }
+  }
+
+  wrap.querySelectorAll('.hof-tab').forEach(btn => {
+    btn.classList.toggle('on', btn.dataset.hf === curFilter);
+    btn.onclick = () => {
+      curFilter = btn.dataset.hf;
+      wrap.querySelectorAll('.hof-tab').forEach(b => b.classList.toggle('on', b.dataset.hf === curFilter));
+      loadList();
+    };
+  });
+
+  const pushBtn = $('#hof-push');
+  if (pushBtn) {
+    pushBtn.onclick = async () => {
+      pushBtn.disabled = true;
+      const res = await hofSyncPlayer(false);
+      pushBtn.disabled = false;
+      if (res.ok) loadList();
+    };
+  }
+
+  loadList();
 }
 
 (function boot() {

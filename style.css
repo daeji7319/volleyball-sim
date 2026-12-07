@@ -875,3 +875,47 @@ body{font-weight:500}
   .tb-login{font-size:10px;padding:3px 7px 2px;max-width:36vw}
   .acct-sheet{padding-left:15px;padding-right:15px}
 }
+
+/* 명예의 전당 · Top 10 */
+.hof-tabs{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.hof-tab{
+  flex:1 1 auto;min-width:68px;padding:7px 10px;border-radius:10px;
+  border:1px solid var(--line);background:var(--panel-inset);color:var(--muted);
+  font-size:12px;font-weight:700;text-align:center;transition:all .15s;
+}
+.hof-tab.on{color:#0b1220;background:var(--gold);border-color:var(--gold)}
+.hof-list{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.hof-row{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;
+  border:1px solid var(--line);background:rgba(15,23,42,.55);
+}
+.hof-row.mine{border-color:rgba(96,165,250,.75);background:rgba(59,130,246,.14)}
+.hof-rk{
+  flex:0 0 28px;text-align:center;font-family:'Barlow Condensed','Pretendard',sans-serif;
+  font-size:16px;font-weight:800;color:var(--muted);
+}
+.hof-rk.top1{color:#fbbf24;font-size:19px}
+.hof-rk.top2{color:#e2e8f0;font-size:18px}
+.hof-rk.top3{color:#f59e0b;font-size:17px}
+.hof-main{flex:1 1 auto;min-width:0}
+.hof-name{display:flex;align-items:center;gap:5px;font-size:14px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hof-pos{
+  display:inline-block;padding:1px 5px;border-radius:5px;font-size:10px;font-weight:800;
+  background:var(--accent-soft);color:#93c5fd;flex:0 0 auto;
+}
+.hof-badge{
+  display:inline-block;padding:1px 5px;border-radius:5px;font-size:10px;font-weight:700;
+  background:rgba(251,191,36,.16);color:#fcd34d;flex:0 0 auto;
+}
+.hof-sub{font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hof-sc{flex:0 0 auto;text-align:right}
+.hof-pts{font-family:'Barlow Condensed','Pretendard',sans-serif;font-size:16px;font-weight:800;color:var(--gold);line-height:1.1}
+.hof-ovr{font-size:11px;color:var(--dim);margin-top:2px}
+.hof-me{
+  margin-top:12px;padding:10px 12px;border-radius:12px;
+  border:1px dashed rgba(96,165,250,.45);background:rgba(30,41,59,.65);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.hof-me-info{font-size:12px;color:var(--muted);line-height:1.45;min-width:0}
+.hof-me-info b{color:var(--ink)}
+.hof-empty{padding:26px 12px;text-align:center;color:var(--muted);font-size:13px;line-height:1.6}
