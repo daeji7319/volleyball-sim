@@ -3411,16 +3411,46 @@ function sitOutNow() {
   return !!(G && ((G.injuryOut || 0) > 0 || G.sitGame));
 }
 
+function normTeamLabel(n) {
+  if (!n) return '';
+  return String(n).replace(/\s*배구부$/, '').trim();
+}
+
+function collectTeamHistory(g) {
+  const out = [];
+  const pushTeam = n => {
+    if (!n) return;
+    const s = String(n).trim();
+    if (!s) return;
+    const prev = out.length ? out[out.length - 1] : '';
+    if (prev && normTeamLabel(prev) === normTeamLabel(s)) {
+      if (s.length > prev.length) out[out.length - 1] = s;
+      return;
+    }
+    out.push(s);
+  };
+  if (g && Array.isArray(g.teamHistory) && g.teamHistory.length) {
+    g.teamHistory.forEach(pushTeam);
+  } else if (g) {
+    pushTeam(g.hsSchool);
+    pushTeam(g.collegeName);
+    if (g.draft && g.draft.team) pushTeam(typeof g.draft.team === 'string' ? g.draft.team : (g.draft.team.name || g.draft.team.short));
+    if (g.sangmuPrev && g.sangmuPrev.name) pushTeam(g.sangmuPrev.name);
+    if (g.military === 'served' || g.military === 'sangmu') pushTeam('국군체육부대(상무)');
+  }
+  if (g && g.team && g.team.name) pushTeam(g.team.name);
+  return out;
+}
+
 function save() {
   if (G && G.team && G.team.name) {
-    if (!Array.isArray(G.teamHistory)) {
-      const init = [];
-      [G.hsSchool, G.collegeName, G.team.name].forEach(n => {
-        if (n && init[init.length - 1] !== n) init.push(n);
-      });
-      G.teamHistory = init;
-    } else if (G.teamHistory[G.teamHistory.length - 1] !== G.team.name) {
-      G.teamHistory.push(G.team.name);
+    if (!Array.isArray(G.teamHistory) || !G.teamHistory.length) {
+      G.teamHistory = collectTeamHistory(G);
+    } else {
+      const prev = G.teamHistory[G.teamHistory.length - 1];
+      if (normTeamLabel(prev) !== normTeamLabel(G.team.name)) {
+        G.teamHistory.push(G.team.name);
+      }
     }
   }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* ignore */ }
@@ -3580,6 +3610,7 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
     stats: stats,
     fatigue: 10, injuryRisk: 3, injuryOut: 0,
     team: hsTeamByShort(school, g, nat),
+    teamHistory: [hsTeamByShort(school, g, nat).name],
     salary: 0, assets: 0, maxSalary: 0, popularity: 6, adapt: 100, contractYears: 0,
     nextFA: 0, military: (nat === 'KR' && g !== 'F') ? 'unserved' : 'na', militaryLeft: 0, sangmuPrev: null,
     season: { m: 0, w: 0, pts: 0, titles: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null },
@@ -8474,11 +8505,7 @@ function hofCalc(g, fallbackKey) {
     ? (((g.career && g.career.rcvOk) || 0) + ((g.career && g.career.dig) || 0))
     : ((g.career && g.career.pts) || 0));
   const best7 = ((g.career && g.career.awards) || []).filter(a => a.name === '베스트7').length;
-  const rawTeams = Array.isArray(g.teamHistory) && g.teamHistory.length
-    ? g.teamHistory.slice()
-    : [g.hsSchool, g.collegeName, g.team && g.team.name].filter(Boolean);
-  const teams = [];
-  rawTeams.forEach(t => { if (t && teams[teams.length - 1] !== t) teams.push(t); });
+  const teams = collectTeamHistory(g);
   const careerScore = peak * 10 + titles * 120 + mvps * 100 + intlMedals * 90 + (g.proYear || 0) * 15 + Math.min(300, Math.floor(totalPts / 100));
   return {
     player_key: g.hofKey || fallbackKey || (g === G ? hofEnsureKey() : null),
