@@ -7102,16 +7102,15 @@ function bindSeason(ev) {
 
 /* ----- 고교 졸업 진로 선택 ----- */
 function hsOverseasOffers(ev) {
-  if (ev && Array.isArray(ev.ovsOffers)) return ev.ovsOffers;
+  if (ev && Array.isArray(ev.ovsOffers) && ev.ovsOffers.every(o => !isHomeLeague(o.leagueKey))) return ev.ovsOffers;
   const ov = overall();
   if (ov < 59) {
     if (ev) ev.ovsOffers = [];
     return [];
   }
-  const natCode = curNat().code;
   const keys = ['JPN', 'ITA', 'POL', 'TUR'].filter(k => {
     const L = LEAGUES[k];
-    return L && L.country !== natCode;
+    return L && !isHomeLeague(k);
   });
   const count = ov >= 78 ? 3 : (ov >= 68 ? 2 : 1);
   const pickedKeys = keys.slice(0, count);
