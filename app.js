@@ -9108,14 +9108,22 @@ function hofCalc(g, fallbackKey) {
 async function hofSyncCloudSaves(rows) {
   if (!Array.isArray(rows) || !rows.length) return;
   const payload = [];
+  const seenSig = new Set();
+  const seenKey = new Set();
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const g = r && r.save_data;
     if (!g || !g.name) continue;
     if (g.stage !== 'pro' && g.stage !== 'retired') continue;
+    if (!g.hofKey && G && G.hofKey && g.name === G.name && g.pos === G.pos && g.gender === G.gender) continue;
     const key = g.hofKey || ('save_' + (r.slot_key || r.id || (g.name + '_' + (g.pos || 'OH'))));
+    if (seenKey.has(key)) continue;
     const row = hofCalc(g, key);
     if (row && row.player_key) {
+      const sig = [row.player_name, row.gender, row.pos, row.nationality, row.team_name, row.career_score].join('|');
+      if (seenSig.has(sig)) continue;
+      seenKey.add(key);
+      seenSig.add(sig);
       row.updated_at = r.created_at || new Date().toISOString();
       payload.push(row);
     }
@@ -9163,14 +9171,26 @@ async function hofSyncPlayer(silent) {
 }
 
 async function hofFetch(filter) {
-  let q = SB_URL + '/rest/v1/' + HOF_TABLE + '?select=player_key,player_name,gender,pos,nationality,team_name,age,ovr,peak_ovr,career_score,titles,mvps,intl_medals,total_pts,retired,summary&order=career_score.desc,peak_ovr.desc&limit=10';
+  let q = SB_URL + '/rest/v1/' + HOF_TABLE + '?select=player_key,player_name,gender,pos,nationality,team_name,age,ovr,peak_ovr,career_score,titles,mvps,intl_medals,total_pts,retired,summary&order=career_score.desc,peak_ovr.desc&limit=25';
   if (filter === 'M' || filter === 'F') q += '&gender=eq.' + filter;
   else if (filter === 'retired') q += '&retired=eq.true';
   const res = await fetch(q, {
     headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
   });
   if (!res.ok) throw new Error('HTTP ' + res.status);
-  return await res.json();
+  const raw = await res.json();
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; i < raw.length; i++) {
+    const r = raw[i];
+    const sig = [r.player_name, r.gender, r.pos, r.nationality, r.team_name, r.career_score].join('|');
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    out.push(r);
+    if (out.length >= 10) break;
+  }
+  return out;
 }
 
 function openHofCardModal(r, rk) {
