@@ -6625,7 +6625,7 @@ function bindSeason(ev) {
 function hsOverseasOffers(ev) {
   if (ev && Array.isArray(ev.ovsOffers)) return ev.ovsOffers;
   const ov = overall();
-  if (ov < 60) {
+  if (ov < 59) {
     if (ev) ev.ovsOffers = [];
     return [];
   }
@@ -6634,17 +6634,17 @@ function hsOverseasOffers(ev) {
     const L = LEAGUES[k];
     return L && L.country !== natCode;
   });
-  const count = ov >= 68 ? 2 : 1;
+  const count = ov >= 78 ? 3 : (ov >= 68 ? 2 : 1);
   const pickedKeys = keys.slice(0, count);
   const out = [];
   pickedKeys.forEach((key, idx) => {
     const L = LEAGUES[key];
     if (!L) return;
-    const teams = leagueTeamsOf(L).slice().sort((a, b) => a.rating - b.rating);
+    const teams = leagueTeamsOf(L).slice().sort((a, b) => ov >= 78 ? b.rating - a.rating : a.rating - b.rating);
     const pool = teams.slice(0, Math.min(4, teams.length));
     const team = pool[Math.min(pool.length - 1, idx)] || teams[0];
-    const t = clamp((ov - 60) / 30, 0, 1);
-    const raw = L.sal[0] * 0.16 + (L.sal[1] - L.sal[0]) * (0.03 + t * 0.05);
+    const t = clamp((ov - 59) / 31, 0, 1);
+    const raw = L.sal[0] * 0.16 + (L.sal[1] - L.sal[0]) * (0.03 + t * 0.07);
     out.push({
       leagueKey: key, team: team,
       leagueLabel: leagueNameOf(L) + ' · ' + L.country, country: L.country, cur: L.cur,
@@ -6663,7 +6663,7 @@ function routeHTML() {
   const ovsOffers = hsOverseasOffers(ev);
   const ovsHTML = ovsOffers.length
     ? '<div class="section" style="margin-top:18px">' +
-      '<div class="sec-head"><h2>🌍 해외 구단 직행 오퍼</h2><div class="ov">OVR 60+ 달성</div></div>' +
+      '<div class="sec-head"><h2>🌍 해외 구단 직행 오퍼</h2><div class="ov">' + (ov >= 78 ? 'OVR 78+ 특급' : 'OVR 59+ 달성') + '</div></div>' +
       '<div class="teamlist">' + ovsOffers.map((o, i) => {
         const pay = LEAGUES[o.leagueKey].sym + (o.salary >= 1e6 ? (o.salary / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(o.salary / 1e3) + 'K');
         return '<button class="teamrow" data-hsovs="' + i + '">' +
@@ -6683,7 +6683,7 @@ function routeHTML() {
     '<div class="k"><div class="kk">팬 인기도</div><div class="vv">' + Math.round(G.popularity) + '</div></div>' +
     '</div>' +
     '<div class="hint" style="margin-top:14px">' + (ovsOffers.length
-      ? '<b>OVR 60 이상 달성!</b> 해외 구단에서도 직행 오퍼가 왔습니다. 해외로 바로 떠나거나 국내 대학·드래프트에 도전할 수 있어요.'
+      ? '<b>' + (ov >= 78 ? 'OVR 78 이상 특급 유망주!' : 'OVR 59 이상 달성!') + '</b> 해외 구단에서도 직행 오퍼가 왔습니다. 해외로 바로 떠나거나 국내 대학·드래프트에 도전할 수 있어요.'
       : (ready
         ? '<b>지금 실력이면 ' + (jp ? 'SV.리그 드래프트' : '얼리 드래프트') + '에서도 통합니다.</b> 그래도 대학 3년을 보내면 드래프트 순위와 첫 연봉이 더 올라갑니다.'
         : '대학에서 3년 더 뛰며 스탯과 수상 실적을 쌓으면 드래프트 순위가 크게 올라갑니다.')) + '</div>' +
