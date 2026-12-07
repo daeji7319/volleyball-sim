@@ -380,6 +380,8 @@ body:not(.at-create) .topbar{justify-content:flex-end}
 .field .fl{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;margin-bottom:8px;gap:2px 8px}
 .field .fl .lbl{flex:0 0 auto;white-space:nowrap}
 .field .fl .fhn{min-width:0;flex:1 1 auto;text-align:right}
+.namerow{display:flex;gap:8px;align-items:stretch}
+.namerow .nameinput{flex:1;min-width:0;width:auto}
 .nameinput{
   width:100%;padding:15px 14px;border-radius:12px;border:1px solid var(--line);
   background:var(--panel-inset);color:var(--ink);font-size:17px;font-weight:600;

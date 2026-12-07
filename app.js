@@ -3587,6 +3587,49 @@ function resetGame() {
   window.scrollTo(0, 0);
 }
 
+const PHYS_RANGES = {
+  M: {
+    OH: { h: [185, 198], bmi: [21.2, 23.8] },
+    OP: { h: [190, 204], bmi: [21.6, 24.4] },
+    MB: { h: [195, 210], bmi: [20.8, 23.5] },
+    S:  { h: [180, 194], bmi: [20.8, 23.2] },
+    L:  { h: [170, 183], bmi: [20.8, 23.2] }
+  },
+  F: {
+    OH: { h: [175, 188], bmi: [19.8, 22.2] },
+    OP: { h: [178, 193], bmi: [20.2, 22.8] },
+    MB: { h: [183, 196], bmi: [19.5, 22.0] },
+    S:  { h: [170, 183], bmi: [19.5, 22.0] },
+    L:  { h: [160, 173], bmi: [19.5, 22.0] }
+  }
+};
+
+function rollPhysique(posKey, gender) {
+  const g = gender === 'F' ? 'F' : 'M';
+  const cfg = (PHYS_RANGES[g] && PHYS_RANGES[g][posKey]) || PHYS_RANGES[g].OH;
+  const h = Math.round((rnd(cfg.h[0], cfg.h[1]) + rnd(cfg.h[0], cfg.h[1])) / 2);
+  const bmi = (cfg.bmi[0] + cfg.bmi[1]) / 2 + ((Math.random() + Math.random()) / 2 - 0.5) * (cfg.bmi[1] - cfg.bmi[0]);
+  const w = Math.round(bmi * (h / 100) * (h / 100));
+  return { height: h, weight: w, midH: (cfg.h[0] + cfg.h[1]) / 2, midBmi: (cfg.bmi[0] + cfg.bmi[1]) / 2 };
+}
+
+function ensurePhysique(g) {
+  if (!g) return null;
+  if (!g.height || !g.weight) {
+    const ph = rollPhysique(g.pos || 'OH', g.gender || 'M');
+    g.height = g.height || ph.height;
+    g.weight = g.weight || ph.weight;
+  }
+  return { height: g.height, weight: g.weight };
+}
+
+function physText(g) {
+  const obj = g || G;
+  if (!obj) return '';
+  const ph = ensurePhysique(obj);
+  return ph.height + 'cm · ' + ph.weight + 'kg';
+}
+
 function newGame(name, posKey, hand, school, gender, number, nationality) {
   const p = POS[posKey];
   const g = gender === 'F' ? 'F' : 'M';
@@ -3602,9 +3645,33 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
     stats.spike = clamp(stats.spike + 1, 1, GROW_CAP);
     stats.mental = clamp(stats.mental + 1, 1, GROW_CAP);
   }
+  const phys = rollPhysique(posKey, g);
+  const dh = phys.height - phys.midH;
+  if (dh >= 3) {
+    const b = dh >= 6 ? 3 : 2;
+    stats.block = clamp(stats.block + b, 1, GROW_CAP);
+    stats.spike = clamp(stats.spike + (dh >= 5 ? 2 : 1), 1, GROW_CAP);
+    stats.receive = clamp(stats.receive - (dh >= 6 ? 2 : 1), 1, GROW_CAP);
+  } else if (dh <= -3) {
+    const b = dh <= -6 ? 3 : 2;
+    stats.receive = clamp(stats.receive + b, 1, GROW_CAP);
+    stats.stamina = clamp(stats.stamina + (dh <= -5 ? 2 : 1), 1, GROW_CAP);
+    stats.block = clamp(stats.block - (dh <= -6 ? 2 : 1), 1, GROW_CAP);
+  }
+  const bmi = phys.weight / ((phys.height / 100) * (phys.height / 100));
+  const db = bmi - phys.midBmi;
+  if (db >= 0.9) {
+    stats.spike = clamp(stats.spike + 1, 1, GROW_CAP);
+    stats.serve = clamp(stats.serve + 1, 1, GROW_CAP);
+    stats.stamina = clamp(stats.stamina - 1, 1, GROW_CAP);
+  } else if (db <= -0.9) {
+    stats.stamina = clamp(stats.stamina + 1, 1, GROW_CAP);
+    stats.receive = clamp(stats.receive + 1, 1, GROW_CAP);
+  }
   return {
     v: 4, created: Date.now(),
     name: name, pos: posKey, hand: hand, gender: g, nationality: nat, number: nom, jersey: nom, sitGame: false,
+    height: phys.height, weight: phys.weight,
     age: 16, stage: 'hs', yearIndex: 1, colYear: 0, proYear: 0, turn: 0,
     hsSchool: hsTeamByShort(school, g, nat).short, proStartYear: 0,
     stats: stats,
@@ -4834,7 +4901,10 @@ function createProfileHTML() {
     stepBar(1) +
 
     '<div class="field"><div class="fl"><span class="lbl">선수 이름</span></div>' +
-    '<input class="nameinput" id="pname" maxlength="10" placeholder="예: 이현우" value="' + esc(DRAFT_CHAR.name) + '"></div>' +
+    '<div class="namerow">' +
+    '<input class="nameinput" id="pname" maxlength="16" placeholder="예: 이현우" value="' + esc(DRAFT_CHAR.name) + '">' +
+    '<button class="numrand" id="namerand" type="button">🎲 랜덤</button>' +
+    '</div></div>' +
 
     '<div class="field"><div class="fl"><span class="lbl">국적</span><span class="fhn">대표팀 · 커리어 시작 무대</span></div>' +
     '<div class="natgrid">' + NAT_ORDER.map(code => {
@@ -4879,7 +4949,7 @@ function createProfileHTML() {
     '<div class="acts" style="margin-top:22px"><button class="act primary wide" id="nextbtn">' +
     '<div class="at">다음: ' + (nat.code === 'KR' || nat.code === 'JP' ? '고교 선택' : '유스팀 선택') + '</div><div class="as">' + esc(natLeague(nat.code).hs) + (isEN() ? ' · choose from 8 teams' : ' 8팀 중에서 선택합니다') + '</div></button></div>' +
     '<div style="margin-top:10px"><button class="btn ghost" id="create-hof-btn" type="button">🏆 명예의 전당 · 전체 선수 Top 10</button></div>' +
-    '<div class="foot"><span class="fnote">진행 상황은 자동 저장됩니다.<br>언제 닫아도 이어서 할 수 있어요.</span></div>' +
+    '<div class="foot"><span class="fnote">키·체중은 포지션·성별에 맞춰 랜덤 배정되며 능력치에 반영됩니다.<br>진행 상황은 자동 저장됩니다.</span></div>' +
     '</div>';
 }
 
@@ -4914,11 +4984,24 @@ function createSchoolHTML() {
     '</div>';
 }
 
+function randomDraftName() {
+  const code = (DRAFT_CHAR && DRAFT_CHAR.nationality) || 'KR';
+  const gen = (DRAFT_CHAR && DRAFT_CHAR.gender === 'F') ? 'F' : 'M';
+  const nm = playerNameFor(code, gen);
+  return (code === 'KR' && !isEN()) ? nm.replace(/\s+/g, '') : nm;
+}
+
 function bindCreate() {
   const nameEl = $('#pname');
   if (nameEl) {
     nameEl.addEventListener('input', () => { DRAFT_CHAR.name = nameEl.value; });
   }
+  const nameRndBtn = $('#namerand');
+  if (nameRndBtn) nameRndBtn.onclick = () => {
+    const nm = randomDraftName().slice(0, 16);
+    DRAFT_CHAR.name = nm;
+    if (nameEl) nameEl.value = nm;
+  };
 
   /* 등번호 — 숫자만 받고 1~99로 다듬는다 */
   const numEl = $('#pnumber');
@@ -4988,7 +5071,7 @@ function bindCreate() {
     if (!nm) { UI.createStep = 1; render(); toast('선수 이름을 입력해 주세요'); return; }
     const no = normNumber(DRAFT_CHAR.number);
     if (no == null) { UI.createStep = 1; render(); toast('등번호를 1~99 사이로 입력해 주세요'); return; }
-    G = newGame(nm.slice(0, 10), DRAFT_CHAR.pos, DRAFT_CHAR.hand, DRAFT_CHAR.school, DRAFT_CHAR.gender, no, DRAFT_CHAR.nationality);
+    G = newGame(nm.slice(0, 16), DRAFT_CHAR.pos, DRAFT_CHAR.hand, DRAFT_CHAR.school, DRAFT_CHAR.gender, no, DRAFT_CHAR.nationality);
     save();
     UI.screen = 'hub';
     render();
@@ -5141,6 +5224,7 @@ function hubHTML() {
     '<span class="badge gen' + (curGender() === 'F' ? ' f' : '') + '">' + (curGender() === 'F' ? '여자부' : '남자부') + '</span>' +
     (G.gender !== 'F' && G.stage === 'pro' && militaryLabel() ? '<span class="badge mil' + (G.military === 'served' || G.military === 'exempt' ? ' done' : '') + '">' + militaryLabel() + '</span>' : '') +
     '<span class="badge hand">' + (G.hand === 'L' ? '왼손' : '오른손') + '</span>' +
+    '<span class="badge phys">' + physText() + '</span>' +
     (ovs ? '<span class="badge ovs">' + L.key + ' · ' + leagueNameOf(L) + '</span>' : '') +
     (G.national ? '<span class="badge ovs">국가대표</span>' : '') +
     '</div>' +
@@ -7797,7 +7881,7 @@ function retireHTML() {
     '<div class="bigresult"><div class="grade">' + grade.g + '</div><div class="gl2">커리어 등급</div></div>' +
     '<div class="tcard">' +
     '<div class="th"><div class="tname">' + esc(G.name) + '</div>' +
-    '<div class="tsub">No. ' + jerseyNo() + ' · ' + POS[G.pos].code + ' · ' + POS[G.pos].name + ' · ' + (G.hand === 'L' ? '왼손' : '오른손') + ' · ' + flagHTML(curNat().code) + ' ' + esc(curNat().name) + '</div>' +
+    '<div class="tsub">No. ' + jerseyNo() + ' · ' + POS[G.pos].code + ' · ' + POS[G.pos].name + ' · ' + (G.hand === 'L' ? '왼손' : '오른손') + ' · ' + physText() + ' · ' + flagHTML(curNat().code) + ' ' + esc(curNat().name) + '</div>' +
     '<div class="teamflow" style="margin-top:10px">' + esc(teamFlow()) + '</div></div>' +
     '<div class="tb">' +
     row('은퇴 나이', '만 ' + G.age + '세') +
@@ -8538,6 +8622,8 @@ function hofCalc(g, fallbackKey) {
       medals: { g: m['금'] || 0, s: m['은'] || 0, b: m['동'] || 0 },
       teams: teams,
       national: !!g.national,
+      height: g.height || null,
+      weight: g.weight || null,
       no: g.number || g.jersey || null,
       hand: g.hand === 'L' ? 'L' : 'R',
       draft: g.draft || ''
@@ -8625,6 +8711,7 @@ function openHofCardModal(r, rk) {
     s.no ? 'No. ' + s.no : null,
     posObj.name || r.pos,
     s.hand ? (s.hand === 'L' ? (en ? 'Left' : '왼손') : (en ? 'Right' : '오른손')) : null,
+    (s.height && s.weight) ? (s.height + 'cm · ' + s.weight + 'kg') : null,
     (r.gender === 'F' ? (en ? 'Women' : '여자부') : (en ? 'Men' : '남자부')),
     (en ? 'Age ' : '만 ') + r.age + (en ? '' : '세')
   ].filter(Boolean);
