@@ -919,3 +919,43 @@ body{font-weight:500}
 .hof-me-info{font-size:12px;color:var(--muted);line-height:1.45;min-width:0}
 .hof-me-info b{color:var(--ink)}
 .hof-empty{padding:26px 12px;text-align:center;color:var(--muted);font-size:13px;line-height:1.6}
+button.hof-row{
+  width:100%;text-align:left;font:inherit;cursor:pointer;
+  transition:transform .12s,border-color .15s,background .15s;
+}
+button.hof-row:hover{border-color:rgba(251,191,36,.55);background:rgba(30,41,59,.9)}
+button.hof-row:active{transform:scale(.99)}
+.hof-card-wrap{z-index:82}
+.hof-card-hero{
+  margin-top:12px;padding:14px;border-radius:14px;
+  border:1px solid rgba(251,191,36,.35);
+  background:linear-gradient(145deg,rgba(30,41,59,.95),rgba(15,23,42,.95));
+}
+.hof-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hof-card-name{font-size:18px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hof-card-sub{font-size:12px;color:var(--muted);margin-top:4px}
+.hof-card-score{text-align:right;flex:0 0 auto}
+.hof-card-score b{display:block;font-family:'Barlow Condensed','Pretendard',sans-serif;font-size:22px;color:var(--gold);line-height:1}
+.hof-card-score span{font-size:10.5px;color:var(--dim)}
+.hof-card-sec{margin-top:14px}
+.hof-card-lbl{font-size:11px;font-weight:700;color:var(--dim);letter-spacing:.03em;margin-bottom:6px}
+.hof-card-flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.hof-card-team{
+  padding:5px 9px;border-radius:8px;font-size:12px;font-weight:700;
+  background:rgba(30,41,59,.85);border:1px solid rgba(148,163,184,.25);color:var(--ink);
+}
+.hof-card-team.cur{border-color:rgba(96,165,250,.65);background:rgba(59,130,246,.16)}
+.hof-card-arr{font-size:11px;color:var(--dim)}
+.hof-card-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hof-card-stat{
+  padding:10px 11px;border-radius:10px;
+  background:rgba(15,23,42,.65);border:1px solid rgba(148,163,184,.18);
+}
+.hof-card-stat .k{font-size:11px;color:var(--dim)}
+.hof-card-stat .v{font-size:14px;font-weight:800;color:var(--ink);margin-top:2px}
+.hof-card-chips{display:flex;flex-wrap:wrap;gap:6px}
+.hof-card-chip{
+  padding:4px 8px;border-radius:999px;font-size:11.5px;font-weight:700;
+  background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.3);color:#fcd34d;
+}
+

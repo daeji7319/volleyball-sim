@@ -3412,6 +3412,17 @@ function sitOutNow() {
 }
 
 function save() {
+  if (G && G.team && G.team.name) {
+    if (!Array.isArray(G.teamHistory)) {
+      const init = [];
+      [G.hsSchool, G.collegeName, G.team.name].forEach(n => {
+        if (n && init[init.length - 1] !== n) init.push(n);
+      });
+      G.teamHistory = init;
+    } else if (G.teamHistory[G.teamHistory.length - 1] !== G.team.name) {
+      G.teamHistory.push(G.team.name);
+    }
+  }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* ignore */ }
 }
 function load() {
@@ -8452,6 +8463,12 @@ function hofCalc(g, fallbackKey) {
   const totalPts = Math.round(g.pos === 'L'
     ? (((g.career && g.career.rcvOk) || 0) + ((g.career && g.career.dig) || 0))
     : ((g.career && g.career.pts) || 0));
+  const best7 = ((g.career && g.career.awards) || []).filter(a => a.name === '베스트7').length;
+  const rawTeams = Array.isArray(g.teamHistory) && g.teamHistory.length
+    ? g.teamHistory.slice()
+    : [g.hsSchool, g.collegeName, g.team && g.team.name].filter(Boolean);
+  const teams = [];
+  rawTeams.forEach(t => { if (t && teams[teams.length - 1] !== t) teams.push(t); });
   const careerScore = peak * 10 + titles * 120 + mvps * 100 + intlMedals * 90 + (g.proYear || 0) * 15 + Math.min(300, Math.floor(totalPts / 100));
   return {
     player_key: g.hofKey || fallbackKey || (g === G ? hofEnsureKey() : null),
@@ -8469,7 +8486,25 @@ function hofCalc(g, fallbackKey) {
     intl_medals: intlMedals,
     total_pts: totalPts,
     retired: g.stage === 'retired',
-    summary: { proYear: g.proYear || 0, w: (g.career && g.career.w) || 0, m: (g.career && g.career.m) || 0 }
+    summary: {
+      proYear: g.proYear || 0,
+      w: (g.career && g.career.w) || 0,
+      l: (g.career && g.career.l) || 0,
+      m: (g.career && g.career.m) || 0,
+      pts: (g.career && g.career.pts) || 0,
+      rcvOk: (g.career && g.career.rcvOk) || 0,
+      dig: (g.career && g.career.dig) || 0,
+      best7: best7,
+      cup: (g.trophy && g.trophy.cup) || 0,
+      league: (g.trophy && g.trophy.league) || 0,
+      intl: (g.trophy && g.trophy.intl) || 0,
+      medals: { g: m['금'] || 0, s: m['은'] || 0, b: m['동'] || 0 },
+      teams: teams,
+      national: !!g.national,
+      no: g.number || g.jersey || null,
+      hand: g.hand === 'L' ? 'L' : 'R',
+      draft: g.draft || ''
+    }
   };
 }
 
@@ -8531,7 +8566,7 @@ async function hofSyncPlayer(silent) {
 }
 
 async function hofFetch(filter) {
-  let q = SB_URL + '/rest/v1/' + HOF_TABLE + '?select=player_key,player_name,gender,pos,nationality,team_name,age,ovr,peak_ovr,career_score,titles,mvps,intl_medals,total_pts,retired&order=career_score.desc,peak_ovr.desc&limit=10';
+  let q = SB_URL + '/rest/v1/' + HOF_TABLE + '?select=player_key,player_name,gender,pos,nationality,team_name,age,ovr,peak_ovr,career_score,titles,mvps,intl_medals,total_pts,retired,summary&order=career_score.desc,peak_ovr.desc&limit=10';
   if (filter === 'M' || filter === 'F') q += '&gender=eq.' + filter;
   else if (filter === 'retired') q += '&retired=eq.true';
   const res = await fetch(q, {
@@ -8539,6 +8574,109 @@ async function hofFetch(filter) {
   });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   return await res.json();
+}
+
+function openHofCardModal(r, rk) {
+  let cw = $('#hof-card-wrap');
+  if (cw) cw.remove();
+  const en = isEN();
+  const s = (r && r.summary) || {};
+  const fl = flagHTML(r.nationality || 'KR');
+  const rkTxt = rk === 1 ? '🥇 1위' : rk === 2 ? '🥈 2위' : rk === 3 ? '🥉 3위' : rk + (en ? 'th' : '위');
+  const posObj = POS[r.pos] || { code: r.pos, name: r.pos };
+  const subParts = [
+    s.no ? 'No. ' + s.no : null,
+    posObj.name || r.pos,
+    s.hand ? (s.hand === 'L' ? (en ? 'Left' : '왼손') : (en ? 'Right' : '오른손')) : null,
+    (r.gender === 'F' ? (en ? 'Women' : '여자부') : (en ? 'Men' : '남자부')),
+    (en ? 'Age ' : '만 ') + r.age + (en ? '' : '세')
+  ].filter(Boolean);
+
+  const teams = Array.isArray(s.teams) && s.teams.length
+    ? s.teams.slice()
+    : (r.team_name ? [r.team_name] : []);
+  if (s.national && teams[teams.length - 1] !== '국가대표팀') {
+    teams.push((natInfo(r.nationality || 'KR').name || '') + ' 대표팀');
+  }
+  const teamsHTML = teams.length
+    ? teams.map((t, i) => (i > 0 ? '<span class="hof-card-arr">→</span>' : '') +
+        '<span class="hof-card-team' + (i === teams.length - 1 ? ' cur' : '') + '">' + esc(t) + '</span>').join('')
+    : '<span class="hof-card-team cur">' + esc(r.team_name || '—') + '</span>';
+
+  const m = Number(s.m || 0);
+  const w = Number(s.w || 0);
+  const l = s.l != null ? Number(s.l) : Math.max(0, m - w);
+  const winPct = m > 0 ? ((w / m) * 100).toFixed(1) + '%' : '—';
+  const recStr = m > 0 ? (m + '경기 ' + w + '승 ' + l + '패 (' + winPct + ')') : '—';
+
+  const ptsVal = r.pos === 'L'
+    ? ((s.rcvOk || s.dig)
+      ? ('리시브 ' + Number(s.rcvOk || 0).toLocaleString('ko-KR') + ' · 디그 ' + Number(s.dig || 0).toLocaleString('ko-KR'))
+      : (Number(r.total_pts || 0).toLocaleString('ko-KR') + '회'))
+    : (Number(s.pts != null ? s.pts : (r.total_pts || 0)).toLocaleString('ko-KR') + (en ? ' pts' : '점'));
+
+  const chips = [];
+  if (s.league) chips.push((en ? 'League Title ' : '리그 우승 ') + s.league + '회');
+  if (s.cup) chips.push((en ? 'Cup Title ' : '컵 우승 ') + s.cup + '회');
+  if (s.intl) chips.push((en ? 'Intl Title ' : '국제 우승 ') + s.intl + '회');
+  if (!s.league && !s.cup && !s.intl && r.titles) chips.push((en ? 'Titles ' : '우승 ') + r.titles + '회');
+  if (r.mvps) chips.push('MVP ' + r.mvps + '회');
+  if (s.best7) chips.push('베스트7 ' + s.best7 + '회');
+  const md = s.medals || {};
+  if (md.g) chips.push('🥇 금 ' + md.g);
+  if (md.s) chips.push('🥈 은 ' + md.s);
+  if (md.b) chips.push('🥉 동 ' + md.b);
+  if (!md.g && !md.s && !md.b && r.intl_medals) chips.push((en ? 'National Medals ' : '국대 메달 ') + r.intl_medals + '개');
+
+  cw = document.createElement('div');
+  cw.className = 'acct-wrap hof-card-wrap';
+  cw.id = 'hof-card-wrap';
+  cw.innerHTML =
+    '<div class="acct-sheet" role="dialog" aria-modal="true" aria-labelledby="hof-card-title">' +
+    '<div class="acct-head">' +
+    '<div class="acct-title" id="hof-card-title">' + rkTxt + ' · ' + (en ? 'Player Career' : '선수 커리어 카드') + '</div>' +
+    '<button class="acct-x" id="hof-card-close" type="button" aria-label="닫기">✕</button>' +
+    '</div>' +
+    '<div class="hof-card-hero">' +
+    '<div class="hof-card-top">' +
+    '<div>' +
+    '<div class="hof-card-name">' + fl + ' <span>' + esc(r.player_name) + '</span>' +
+    '<span class="hof-pos">' + esc(r.pos) + '</span>' +
+    '<span class="hof-badge">' + (r.retired ? (en ? 'RET' : '은퇴') : (en ? 'ACTIVE' : '현역')) + '</span>' +
+    '</div>' +
+    '<div class="hof-card-sub">' + esc(subParts.join(' · ')) + '</div>' +
+    '</div>' +
+    '<div class="hof-card-score"><b>' + Number(r.career_score || 0).toLocaleString('ko-KR') + '</b><span>' + (en ? 'Career Score' : '커리어 점수') + '</span></div>' +
+    '</div>' +
+    '</div>' +
+    '<div class="hof-card-sec">' +
+    '<div class="hof-card-lbl">' + (en ? 'TEAMS' : '소속팀 이력') + '</div>' +
+    '<div class="hof-card-flow">' + teamsHTML + '</div>' +
+    '</div>' +
+    '<div class="hof-card-sec">' +
+    '<div class="hof-card-lbl">' + (en ? 'CAREER STATS' : '통산 기록') + '</div>' +
+    '<div class="hof-card-grid">' +
+    '<div class="hof-card-stat"><div class="k">' + (r.pos === 'L' ? '통산 수비 (리시브·디그)' : '통산 득점') + '</div><div class="v">' + esc(ptsVal) + '</div></div>' +
+    '<div class="hof-card-stat"><div class="k">최고 / 현재 OVR</div><div class="v">' + r.peak_ovr + ' / ' + r.ovr + '</div></div>' +
+    '<div class="hof-card-stat"><div class="k">통산 전적</div><div class="v">' + esc(recStr) + '</div></div>' +
+    '<div class="hof-card-stat"><div class="k">프로 연차</div><div class="v">' + (s.proYear ? s.proYear + '시즌' : '—') + '</div></div>' +
+    '</div>' +
+    '</div>' +
+    (chips.length ? '<div class="hof-card-sec"><div class="hof-card-lbl">' + (en ? 'HONORS' : '우승 · 수상') + '</div><div class="hof-card-chips">' +
+      chips.map(c => '<span class="hof-card-chip">' + esc(c) + '</span>').join('') + '</div></div>' : '') +
+    (s.draft ? '<div class="hof-card-sec"><div class="hof-card-lbl">드래프트 / 입단</div><div class="hof-me-info">' + esc(s.draft) + '</div></div>' : '') +
+    '<button class="btn ghost" id="hof-card-ok" type="button" style="margin-top:16px">' + (en ? 'Close' : '닫기') + '</button>' +
+    '</div>';
+
+  document.body.appendChild(cw);
+  requestAnimationFrame(() => cw.classList.add('in'));
+  const closeCard = () => {
+    cw.classList.remove('in');
+    setTimeout(() => { if (cw.parentNode) cw.remove(); }, 220);
+  };
+  $('#hof-card-close').onclick = closeCard;
+  $('#hof-card-ok').onclick = closeCard;
+  cw.onclick = e => { if (e.target === cw) closeCard(); };
 }
 
 function openHofModal(initFilter) {
@@ -8608,7 +8746,7 @@ function openHofModal(initFilter) {
         if (r.titles) subParts.push((en ? 'Titles ' : '우승 ') + r.titles);
         if (r.mvps) subParts.push('MVP ' + r.mvps);
         if (r.intl_medals) subParts.push((en ? 'Medals ' : '메달 ') + r.intl_medals);
-        return '<div class="hof-row' + mine + '">' +
+        return '<button type="button" class="hof-row' + mine + '" data-hof-idx="' + idx + '">' +
           '<div class="hof-rk' + rkCls + '">' + rkTxt + '</div>' +
           '<div class="hof-main">' +
           '<div class="hof-name">' + fl + ' <span>' + esc(r.player_name) + '</span>' +
@@ -8621,8 +8759,14 @@ function openHofModal(initFilter) {
           '<div class="hof-pts">' + Number(r.career_score || 0).toLocaleString('ko-KR') + (en ? ' pt' : '점') + '</div>' +
           '<div class="hof-ovr">Peak ' + r.peak_ovr + ' · ' + (en ? 'Age ' : '만 ') + r.age + (en ? '' : '세') + '</div>' +
           '</div>' +
-          '</div>';
+          '</button>';
       }).join('');
+      box.querySelectorAll('[data-hof-idx]').forEach(btn => {
+        btn.onclick = () => {
+          const i = +btn.dataset.hofIdx;
+          if (rows[i]) openHofCardModal(rows[i], i + 1);
+        };
+      });
     } catch (e) {
       box.innerHTML = '<div class="hof-empty">' + (en ? 'Could not load rankings. Check network or browser.' : '랭킹을 불러오지 못했어요.<br>(미니앱 내부에서는 외부 서버 연결이 막혀 있어 브라우저에서 확인하실 수 있어요.)') + '</div>';
     }
