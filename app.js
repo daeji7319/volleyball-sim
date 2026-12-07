@@ -7897,6 +7897,7 @@ async function accFetchSaves() {
     if (!res.ok) throw new Error(await accErrText(res));
     const rows = await res.json().catch(() => []);
     ACC.saves = Array.isArray(rows) ? rows : [];
+    hofSyncCloudSaves(ACC.saves);
   } catch (e) {
     ACC.listErr = (e && e.message) || '목록을 불러오지 못했어요.';
   }
@@ -8333,9 +8334,17 @@ function hofEnsureKey() {
   return G.hofKey;
 }
 
-function hofCalc(g) {
+function hofOverallOf(g) {
+  if (!g || !g.pos || !POS[g.pos] || !g.stats) return 60;
+  const w = POS[g.pos].w;
+  let s = 0;
+  for (const k in w) s += (g.stats[k] || 0) * w[k];
+  return Math.min(GROW_CAP, s);
+}
+
+function hofCalc(g, fallbackKey) {
   if (!g) return null;
-  const ov = Math.round(overall());
+  const ov = Math.round(hofOverallOf(g));
   const peak = Math.round(Math.max((g.career && g.career.peak) || 0, ov));
   const titles = ((g.trophy && g.trophy.cup) || 0) + ((g.trophy && g.trophy.league) || 0) + ((g.trophy && g.trophy.intl) || 0);
   const mvps = ((g.career && g.career.awards) || []).filter(a => a.name === 'MVP').length;
@@ -8346,7 +8355,7 @@ function hofCalc(g) {
     : ((g.career && g.career.pts) || 0));
   const careerScore = peak * 10 + titles * 120 + mvps * 100 + intlMedals * 90 + (g.proYear || 0) * 15 + Math.min(300, Math.floor(totalPts / 100));
   return {
-    player_key: hofEnsureKey(),
+    player_key: g.hofKey || fallbackKey || (g === G ? hofEnsureKey() : null),
     player_name: g.name || '선수',
     gender: g.gender === 'F' ? 'F' : 'M',
     pos: g.pos || 'OH',
@@ -8363,6 +8372,36 @@ function hofCalc(g) {
     retired: g.stage === 'retired',
     summary: { proYear: g.proYear || 0, w: (g.career && g.career.w) || 0, m: (g.career && g.career.m) || 0 }
   };
+}
+
+async function hofSyncCloudSaves(rows) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  const payload = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const g = r && r.save_data;
+    if (!g || !g.name) continue;
+    if (g.stage !== 'pro' && g.stage !== 'retired') continue;
+    const key = g.hofKey || ('save_' + (r.slot_key || r.id || (g.name + '_' + (g.pos || 'OH'))));
+    const row = hofCalc(g, key);
+    if (row && row.player_key) {
+      row.updated_at = r.created_at || new Date().toISOString();
+      payload.push(row);
+    }
+  }
+  if (!payload.length) return;
+  try {
+    await fetch(SB_URL + '/rest/v1/' + HOF_TABLE + '?on_conflict=player_key', {
+      method: 'POST',
+      headers: {
+        apikey: SB_KEY,
+        Authorization: 'Bearer ' + SB_KEY,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {}
 }
 
 async function hofSyncPlayer(silent) {
