@@ -925,7 +925,7 @@ button.hof-row{
 }
 button.hof-row:hover{border-color:rgba(251,191,36,.55);background:rgba(30,41,59,.9)}
 button.hof-row:active{transform:scale(.99)}
-.hof-card-wrap{z-index:82}
+.hof-card-wrap{z-index:220}
 .hof-card-hero{
   margin-top:12px;padding:14px;border-radius:14px;
   border:1px solid rgba(251,191,36,.35);
