@@ -6700,25 +6700,53 @@ function bindEntry(ev) {
   });
 }
 
-/* ----- 대학 선택 ----- */
+/* ----- 대학 선택 (실력 기반 오퍼) ----- */
+function collegeOffers(ev) {
+  if (ev && Array.isArray(ev.offers) && ev.offers.length) return ev.offers;
+  const pool = collegePool().slice().sort((a, b) => b.rating - a.rating);
+  const ov = overall();
+  const bonus = winRate() * 3 + Math.min(3, ((G.career && G.career.awards) || []).length * 1.2) + ((G.trophy && G.trophy.cup) ? 1.5 : 0);
+  const sc = ov + bonus;
+  let picked = pool.filter(t => {
+    const req = t.rating >= 67 ? 65 : t.rating >= 65 ? 61.5 : t.rating >= 63 ? 58 : 53;
+    return sc >= req;
+  });
+  if (picked.length > 5) picked = picked.slice(0, 5);
+  if (picked.length < 2) {
+    picked = pool.slice(-2);
+  }
+  const offers = picked.map(t => {
+    const role = sc >= t.rating + 2 ? '에이스 스카우트' : sc >= t.rating - 1 ? '주전 영입' : '육성 제의';
+    return Object.assign({}, t, { offerRole: role });
+  });
+  if (ev) ev.offers = offers;
+  return offers;
+}
+
 function collegeHTML() {
-  const rows = collegePool().map((t, i) =>
+  const ev = G.pending && G.pending[0];
+  const offers = collegeOffers(ev);
+  const ov = Math.round(overall());
+  const rows = offers.map((t, i) =>
     '<button class="teamrow" data-c="' + i + '">' +
     '<span class="tname">' + t.short + '</span>' +
-    '<span class="tag">' + (t.tag || '대학 배구부') + '</span>' +
+    '<span class="tag">' + esc(t.offerRole || t.tag || '대학 배구부') + ' · ' + esc(t.tag || '') + '</span>' +
     '<b class="tr">' + t.rating + '</b>' +
     '</button>').join('');
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">대학 진학 · ' + esc(collegeLeagueName()) + '</div>' +
-    '<h2>대학 배구팀 <em>선택</em></h2>' +
-    '<p>' + esc(collegeLeagueName()) + '에서 뛸 대학을 고르세요. 팀 레이팅이 높을수록<br>강한 상대와 붙지만, 그만큼 평가도 올라갑니다.</p></div>' +
+    '<div class="evhead"><div class="evkick">대학 진학 오퍼 · ' + esc(collegeLeagueName()) + '</div>' +
+    '<h2>도착한 <em>대학 오퍼</em></h2>' +
+    '<p>고교 실력(종합 능력 <b>' + ov + '</b>)과 성적을 보고 <b>' + offers.length + '개 대학</b>에서 입단 제의가 왔습니다.</p></div>' +
     '<div class="teamlist">' + rows + '</div>' +
-    '<div class="foot"><span class="fnote">대학 3년 과정입니다. 두 시즌을 마치면<br>프로 조기 지명에 도전할 수 있습니다.</span></div>' +
+    '<div class="foot"><span class="fnote">실력이 높을수록 상위권 대학의 오퍼가 옵니다.<br>대학 3년 과정이며, 2시즌 후 프로 조기 지명에 도전할 수 있어요.</span></div>' +
     '</div>';
 }
 function bindCollege() {
+  const ev = G.pending && G.pending[0];
+  const offers = collegeOffers(ev);
   $$('[data-c]').forEach(b => b.onclick = () => {
-    const t = collegePool()[+b.dataset.c];
+    const t = offers[+b.dataset.c];
+    if (!t) return;
     G.team = { name: t.name, short: t.short, rating: t.rating, country: curNat().code, leagueKey: 'COL', league: collegeLeagueName() };
     G.stage = 'college';
     G.colYear = 1;
