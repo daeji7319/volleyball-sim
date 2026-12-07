@@ -5755,7 +5755,8 @@ const MG_META = {
       OH: '스파이크 · 서브 타이밍',
       OP: '백어택 · 강서브 타이밍'
     },
-    sub: '게이지가 초록 구간에 올 때 타이밍 맞춰 탭하세요!'
+    sub: '게이지가 초록 구간에 올 때 타이밍 맞춰 탭하세요!',
+    guide: '움직이는 노란 바가 가운데 초록색 구간에 들어왔을 때 [지금 탭!]을 누르세요. 파란 구간은 GOOD, 초록 구간은 PERFECT입니다.'
   },
   dig: {
     tag: '🛡️ 반응속도',
@@ -5763,7 +5764,8 @@ const MG_META = {
       L:  '리베로 디그 · 리시브',
       OH: '리시브 · 디그 수비'
     },
-    sub: '공이 날아오는 코스를 보고 제한 시간 안에 막아내세요!'
+    sub: '공이 날아오는 코스를 보고 제한 시간 안에 막아내세요!',
+    guide: '잠시 후 좌·중·우 중 한 곳에 🏐 공이 뜹니다. 게이지가 다 닳기 전에 공이 뜬 코스를 빠르게 탭하세요!'
   },
   block: {
     tag: '🧱 수싸움',
@@ -5772,7 +5774,8 @@ const MG_META = {
       OP: '라이트 블로킹 수싸움',
       S:  '전위 블로킹 수싸움'
     },
-    sub: '상대 세터의 움직임을 읽고 공격 코스를 셧아웃하세요!'
+    sub: '상대 세터의 움직임을 읽고 공격 코스를 셧아웃하세요!',
+    guide: '위쪽 힌트를 보고 상대가 공격할 코스(좌·중·우)를 골라 막으세요. 정확히 맞추면 셧아웃(PERFECT), 옆 코스는 유효 블로킹(GOOD)입니다.'
   }
 };
 
@@ -5794,11 +5797,14 @@ function playPosMiniGame(opts) {
     wrap.innerHTML =
       '<div class="mg-box" role="dialog" aria-modal="true">' +
       '<div class="mg-head"><span class="mg-tag">' + meta.tag + '</span>' +
-      '<span class="mg-round" id="mg-rnd">1 / ' + rounds + '</span></div>' +
+      '<span class="mg-round" id="mg-rnd">준비 · ' + rounds + '라운드</span></div>' +
       '<div class="mg-title">' + title + '</div>' +
       '<div class="mg-sub">' + meta.sub + '</div>' +
       '<div class="mg-score">' + Array.from({ length: rounds }, (_, i) => '<div class="mg-pip" data-pip="' + i + '"></div>').join('') + '</div>' +
-      '<div class="mg-stage" id="mg-stage"></div>' +
+      '<div class="mg-stage" id="mg-stage">' +
+      '<div class="mg-hint" style="text-align:left;line-height:1.55">' + meta.guide + '</div>' +
+      '<button class="mg-tap" id="mg-start" type="button">▶ 시작하기</button>' +
+      '</div>' +
       '<div class="mg-fb" id="mg-fb"></div>' +
       '</div>';
     document.body.appendChild(wrap);
@@ -5838,7 +5844,9 @@ function playPosMiniGame(opts) {
       setTimeout(() => runRound(idx + 1), 650);
     };
 
-    runRound(0);
+    const startBtn = wrap.querySelector('#mg-start');
+    if (startBtn) startBtn.onclick = () => runRound(0);
+    else runRound(0);
   });
 }
 
