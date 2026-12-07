@@ -4018,8 +4018,9 @@ function endOfYear() {
       }
       const milPending = G.pending.some(p => p.type === 'military');
 
-      // KOVO FA — 고졸 6시즌 / 대졸 5시즌, 이후에는 3시즌마다 자격 (V-리그 외국인·아시아쿼터는 매년 1년 계약 만료)
-      if (!milPending && !isSemi() && (G.proYear >= (G.nextFA || 7) || (curNat().code !== 'KR' && G.team.leagueKey === 'KR' && G.contractYears <= 0))) {
+      // KOVO FA — 첫 FA는 고졸 6시즌 / 대졸 5시즌, 이후(또는 해외·외국인)는 계약 기간(contractYears)이 만료되면 즉시 FA 시장 진입
+      const firstFADone = G.proYear >= (G.colYear ? 6 : 7) || isOverseas();
+      if (!milPending && !isSemi() && (G.proYear >= (G.nextFA || 7) || (G.contractYears <= 0 && (firstFADone || (curNat().code !== 'KR' && G.team.leagueKey === 'KR'))))) {
         summary.fa = true;
         pushPending({ type: 'fa', data: faOffers() });
       } else if (!milPending) {
@@ -4314,7 +4315,7 @@ function bindFA(ev) {
     G.salary = o.salary;
     G.cur = o.cur || 'KRW';
     G.contractYears = o.years;
-    G.nextFA = (o.leagueKey === 'KR' && curNat().code !== 'KR') ? G.proYear + 1 : G.proYear + 3;
+    G.nextFA = (o.leagueKey === 'KR' && curNat().code !== 'KR') ? G.proYear + 1 : G.proYear + Math.max(1, o.years || 1);
     if (o.kind === 'ovs') G.adapt = isHomeLeague(o.leagueKey) ? 100 : 30;
     else G.adapt = Math.max(G.adapt || 0, 80);
     G.pending.shift();
@@ -7191,7 +7192,7 @@ function bindRoute() {
     G.draft = '고졸 해외 직행 (' + leagueNameOf(L) + ')';
     G.adapt = 30;
     G.contractYears = o.years || 2;
-    G.nextFA = 3;
+    G.nextFA = 1 + (o.years || 2);
     G.popularity = clamp(G.popularity + 4, 0, 100);
     G.pending.shift();
     save(); UI.screen = 'hub'; render();
@@ -8186,7 +8187,7 @@ function bindVeteranOffer(ev) {
     G.cur = o.cur || 'KRW';
     G.adapt = o.adapt != null ? o.adapt : 100;
     G.contractYears = (o.kind === 'pro' && curNat().code === 'KR') ? rnd(1, 2) : 1;
-    G.nextFA = (o.teamObj && o.teamObj.leagueKey === 'KR' && curNat().code !== 'KR') ? G.proYear + 1 : G.proYear + 3;
+    G.nextFA = (o.teamObj && o.teamObj.leagueKey === 'KR' && curNat().code !== 'KR') ? G.proYear + 1 : G.proYear + G.contractYears;
     G.proYear++;
     G.age++;
     G.pending.shift();
