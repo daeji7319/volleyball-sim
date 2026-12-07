@@ -4855,23 +4855,29 @@ function createProfileHTML() {
 function createSchoolHTML() {
   const gen = DRAFT_CHAR.gender === 'F' ? 'F' : 'M';
   const pool = hsPool(gen, DRAFT_CHAR.nationality);
-  if (!pool.some(t => t.short === DRAFT_CHAR.school)) DRAFT_CHAR.school = pool[0].short;
-  const rows = pool.map((t, i) =>
-    '<button class="teamrow' + (DRAFT_CHAR.school === t.short ? ' on' : '') + '" data-school="' + i + '">' +
-    '<span class="tname">' + t.short + '</span>' +
-    '<span class="tag">' + t.region + ' · 배구부</span>' +
-    '<b class="tr">' + t.rating + '</b></button>').join('');
+  let assigned = pool.find(t => t.short === DRAFT_CHAR.school);
+  if (!assigned) {
+    assigned = pick(pool);
+    DRAFT_CHAR.school = assigned.short;
+  }
+  const isSchool = curNat().code === 'KR' || curNat().code === 'JP';
 
   return '<div class="create">' +
     '<div class="evhead" style="padding-top:26px">' +
     '<div class="evkick">' + flagHTML(curNat().code) + ' ' + esc(curNat().name) + ' · ' + (gen === 'F' ? '여자부' : '남자부') + ' · ' + esc(hsLeagueName(gen, DRAFT_CHAR.nationality)) + '</div>' +
-    '<h2>' + (curNat().code === 'KR' || curNat().code === 'JP' ? '고교' : '유스팀') + ' <em>선택</em></h2>' +
+    '<h2>' + (isSchool ? '고교' : '유스팀') + ' <em>랜덤 배정</em></h2>' +
     '<p>' + esc(DRAFT_CHAR.name || '선수') + ' · ' + POS[DRAFT_CHAR.pos].name + ' · ' +
-    (DRAFT_CHAR.hand === 'L' ? '왼손' : '오른손') + '<br>커리어를 시작할 팀을 고르세요.</p></div>' +
+    (DRAFT_CHAR.hand === 'L' ? '왼손' : '오른손') + '<br>' + (isSchool ? '배정된 고교' : '배정된 유스팀') + '에서 커리어를 시작합니다.</p></div>' +
     stepBar(2) +
-    '<div class="teamlist">' + rows + '</div>' +
-    '<div class="acts" style="margin-top:18px"><button class="act primary wide" id="startbtn">' +
-    '<div class="at">커리어 시작</div><div class="as">' + esc(DRAFT_CHAR.school) + ' · ' + POS[DRAFT_CHAR.pos].name + ' · ' + (gen === 'F' ? '여자부' : '남자부') + '</div></button></div>' +
+    '<div class="tcard" style="margin-top:16px">' +
+    '<div class="th">' +
+    '<div class="tname">🎲 ' + esc(assigned.name || assigned.short) + '</div>' +
+    '<div class="tsub">' + esc(assigned.region || '') + ' · 팀 레이팅 <b>' + assigned.rating + '</b></div>' +
+    '</div>' +
+    '</div>' +
+    '<div style="margin-top:10px"><button class="btn ghost" id="reroll-school" type="button">🎲 다른 ' + (isSchool ? '학교' : '유스팀') + ' 랜덤 배정</button></div>' +
+    '<div class="acts" style="margin-top:14px"><button class="act primary wide" id="startbtn">' +
+    '<div class="at">커리어 시작</div><div class="as">' + esc(assigned.short) + ' · ' + POS[DRAFT_CHAR.pos].name + ' · ' + (gen === 'F' ? '여자부' : '남자부') + '</div></button></div>' +
     '<div style="margin-top:10px"><button class="btn ghost" id="backbtn">← 이전 단계</button></div>' +
     '<div class="foot"><span class="fnote">팀 레이팅이 높을수록 강한 상대와 붙지만,<br>그만큼 평가도 올라갑니다.</span></div>' +
     '</div>';
@@ -4911,14 +4917,14 @@ function bindCreate() {
   $$('[data-nat]').forEach(b => b.onclick = () => {
     if (DRAFT_CHAR.nationality === b.dataset.nat) return;
     DRAFT_CHAR.nationality = b.dataset.nat;
-    DRAFT_CHAR.school = hsPool(DRAFT_CHAR.gender, DRAFT_CHAR.nationality)[0].short;
+    DRAFT_CHAR.school = pick(hsPool(DRAFT_CHAR.gender, DRAFT_CHAR.nationality)).short;
     render();
   });
   $$('[data-gender]').forEach(b => b.onclick = () => {
     const g = b.dataset.gender === 'F' ? 'F' : 'M';
     if (DRAFT_CHAR.gender !== g) {
       DRAFT_CHAR.gender = g;
-      DRAFT_CHAR.school = hsPool(g, DRAFT_CHAR.nationality)[0].short;   // 성별에 맞는 학교로 다시 잡는다
+      DRAFT_CHAR.school = pick(hsPool(g, DRAFT_CHAR.nationality)).short;   // 성별에 맞는 학교로 랜덤 배정
     }
     render();
   });
@@ -4929,6 +4935,7 @@ function bindCreate() {
     const no = normNumber(DRAFT_CHAR.number);
     if (no == null) { toast('등번호를 1~99 사이로 입력해 주세요'); const el = $('#pnumber'); if (el) el.focus(); return; }
     DRAFT_CHAR.number = no;
+    DRAFT_CHAR.school = pick(hsPool(DRAFT_CHAR.gender, DRAFT_CHAR.nationality)).short;
     UI.createStep = 2;
     render();
     window.scrollTo(0, 0);
@@ -4937,10 +4944,13 @@ function bindCreate() {
   if (chof) chof.onclick = () => openHofModal();
   const back = $('#backbtn');
   if (back) back.onclick = () => { UI.createStep = 1; render(); window.scrollTo(0, 0); };
-  $$('[data-school]').forEach(b => b.onclick = () => {
-    DRAFT_CHAR.school = hsPool(DRAFT_CHAR.gender, DRAFT_CHAR.nationality)[+b.dataset.school].short;
+  const reroll = $('#reroll-school');
+  if (reroll) reroll.onclick = () => {
+    const pool = hsPool(DRAFT_CHAR.gender, DRAFT_CHAR.nationality);
+    const others = pool.filter(t => t.short !== DRAFT_CHAR.school);
+    DRAFT_CHAR.school = (others.length ? pick(others) : pick(pool)).short;
     render();
-  });
+  };
   const s = $('#startbtn');
   if (s) s.onclick = () => {
     const nm = (DRAFT_CHAR.name || '').trim();
