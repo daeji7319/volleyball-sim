@@ -5738,6 +5738,318 @@ function trainGroups() {
   return set.map(g => ({ id: g.id, name: g.name, desc: g.desc, stats: g.stats, fat: g.fat }));
 }
 
+const POS_MG_MAP = {
+  OH: ['timing', 'dig'],
+  OP: ['timing', 'block'],
+  MB: ['block', 'timing'],
+  S:  ['timing', 'block'],
+  L:  ['dig']
+};
+
+const MG_META = {
+  timing: {
+    tag: '⚡ 타이밍',
+    titleByPos: {
+      S:  '정밀 토스 · 서브 타이밍',
+      MB: '속공 스파이크 타이밍',
+      OH: '스파이크 · 서브 타이밍',
+      OP: '백어택 · 강서브 타이밍'
+    },
+    sub: '게이지가 초록 구간에 올 때 타이밍 맞춰 탭하세요!'
+  },
+  dig: {
+    tag: '🛡️ 반응속도',
+    titleByPos: {
+      L:  '리베로 디그 · 리시브',
+      OH: '리시브 · 디그 수비'
+    },
+    sub: '공이 날아오는 코스를 보고 제한 시간 안에 막아내세요!'
+  },
+  block: {
+    tag: '🧱 수싸움',
+    titleByPos: {
+      MB: '미들 블로킹 수싸움',
+      OP: '라이트 블로킹 수싸움',
+      S:  '전위 블로킹 수싸움'
+    },
+    sub: '상대 세터의 움직임을 읽고 공격 코스를 셧아웃하세요!'
+  }
+};
+
+function pickPosMiniGame(pos) {
+  const pool = POS_MG_MAP[pos] || ['timing'];
+  return pick(pool);
+}
+
+function playPosMiniGame(opts) {
+  const mode = (opts && opts.mode) || 'train';
+  const rounds = mode === 'clutch' ? 1 : 3;
+  const kind = (opts && opts.kind) || pickPosMiniGame(G.pos);
+  const meta = MG_META[kind];
+  const title = (meta.titleByPos && meta.titleByPos[G.pos]) || Object.values(meta.titleByPos)[0];
+
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'mg-wrap';
+    wrap.innerHTML =
+      '<div class="mg-box" role="dialog" aria-modal="true">' +
+      '<div class="mg-head"><span class="mg-tag">' + meta.tag + '</span>' +
+      '<span class="mg-round" id="mg-rnd">1 / ' + rounds + '</span></div>' +
+      '<div class="mg-title">' + title + '</div>' +
+      '<div class="mg-sub">' + meta.sub + '</div>' +
+      '<div class="mg-score">' + Array.from({ length: rounds }, (_, i) => '<div class="mg-pip" data-pip="' + i + '"></div>').join('') + '</div>' +
+      '<div class="mg-stage" id="mg-stage"></div>' +
+      '<div class="mg-fb" id="mg-fb"></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+
+    const stage = wrap.querySelector('#mg-stage');
+    const fb = wrap.querySelector('#mg-fb');
+    const rndEl = wrap.querySelector('#mg-rnd');
+    const results = [];
+    let closed = false;
+
+    const finish = () => {
+      if (closed) return;
+      closed = true;
+      wrap.remove();
+      const score = results.reduce((a, r) => a + (r === 'perf' ? 2 : r === 'good' ? 1 : 0), 0);
+      const maxScore = rounds * 2;
+      const ratio = maxScore > 0 ? score / maxScore : 0;
+      const grade = ratio >= 0.75 ? 'perf' : ratio >= 0.4 ? 'good' : 'miss';
+      resolve({ kind, results, score, maxScore, grade });
+    };
+
+    const runRound = async idx => {
+      if (closed) return;
+      if (idx >= rounds) { setTimeout(finish, 450); return; }
+      rndEl.textContent = (idx + 1) + ' / ' + rounds;
+      fb.className = 'mg-fb';
+      fb.textContent = '';
+
+      let res = 'miss';
+      if (kind === 'timing') res = await runTimingRound(stage, fb, idx);
+      else if (kind === 'dig') res = await runDigRound(stage, fb, idx);
+      else res = await runBlockRound(stage, fb, idx);
+
+      results.push(res);
+      const pip = wrap.querySelector('[data-pip="' + idx + '"]');
+      if (pip) pip.classList.add(res);
+      setTimeout(() => runRound(idx + 1), 650);
+    };
+
+    runRound(0);
+  });
+}
+
+function runTimingRound(stage, fb, idx) {
+  return new Promise(res => {
+    const statVal = G.pos === 'S' ? G.stats.toss : Math.max(G.stats.spike || 50, G.stats.serve || 50);
+    const perfW = clamp(12 + (statVal - 50) * 0.14, 10, 22);
+    const goodW = clamp(perfW + 20, 28, 44);
+    const center = rnd(34, 66);
+    const speed = 1.15 + idx * 0.18;
+
+    stage.innerHTML =
+      '<div class="mg-bar-wrap">' +
+      '<div class="mg-zone-good" style="left:' + (center - goodW / 2) + '%;width:' + goodW + '%"></div>' +
+      '<div class="mg-zone-perf" style="left:' + (center - perfW / 2) + '%;width:' + perfW + '%"></div>' +
+      '<div class="mg-cursor" id="mg-cur" style="left:0%"></div>' +
+      '</div>' +
+      '<button class="mg-tap" id="mg-hit" type="button">💥 지금 탭!</button>';
+
+    const cur = stage.querySelector('#mg-cur');
+    const btn = stage.querySelector('#mg-hit');
+    let pos = 5, dir = 1, raf = 0, done = false, last = performance.now();
+
+    const step = now => {
+      if (done) return;
+      const dt = Math.min(40, now - last);
+      last = now;
+      pos += dir * speed * (dt / 10);
+      if (pos >= 98) { pos = 98; dir = -1; }
+      else if (pos <= 2) { pos = 2; dir = 1; }
+      cur.style.left = pos + '%';
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+
+    btn.onclick = () => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      btn.disabled = true;
+      const diff = Math.abs(pos - center);
+      let out = 'miss';
+      if (diff <= perfW / 2) {
+        out = 'perf';
+        fb.className = 'mg-fb perf';
+        fb.textContent = '✨ PERFECT! 정타 폭발!';
+      } else if (diff <= goodW / 2) {
+        out = 'good';
+        fb.className = 'mg-fb good';
+        fb.textContent = '👍 GOOD! 깔끔한 처리';
+      } else {
+        fb.className = 'mg-fb miss';
+        fb.textContent = '😅 MISS · 타이밍이 엇갈렸어요';
+      }
+      res(out);
+    };
+  });
+}
+
+function runDigRound(stage, fb, idx) {
+  return new Promise(res => {
+    const names = ['좌측 코스', '중앙 코스', '우측 코스'];
+    const target = rnd(0, 2);
+    const rcv = G.stats.receive || 50;
+    const limitMs = clamp(1280 + (rcv - 50) * 8 - idx * 90, 920, 1650);
+
+    stage.innerHTML =
+      '<div class="mg-hint" id="mg-dig-hint">상대 공격수 스파이크 준비 중...</div>' +
+      '<div class="mg-lanes" style="margin-top:10px">' +
+      names.map((n, i) => '<button class="mg-lane" data-l="' + i + '" type="button" disabled>' +
+        '<span class="ball-ic">🛡️</span>' + n + '</button>').join('') +
+      '</div>' +
+      '<div class="mg-timer"><i id="mg-tm"></i></div>';
+
+    const hint = stage.querySelector('#mg-dig-hint');
+    const lanes = $$('.mg-lane', stage);
+    const tm = stage.querySelector('#mg-tm');
+    let done = false, timerId = 0, start = 0;
+
+    const windup = setTimeout(() => {
+      hint.textContent = '⚡ ' + names[target] + ' 강타! 지금 막으세요!';
+      lanes.forEach(b => { b.disabled = false; });
+      const tgtLane = lanes[target];
+      tgtLane.classList.add('hot');
+      tgtLane.querySelector('.ball-ic').textContent = '🏐';
+      start = performance.now();
+
+      timerId = setInterval(() => {
+        if (done) return;
+        const elap = performance.now() - start;
+        const pct = Math.max(0, 100 - (elap / limitMs) * 100);
+        tm.style.width = pct + '%';
+        if (elap >= limitMs) {
+          done = true;
+          clearInterval(timerId);
+          lanes.forEach(b => { b.disabled = true; });
+          tgtLane.classList.remove('hot');
+          tgtLane.classList.add('no');
+          fb.className = 'mg-fb miss';
+          fb.textContent = '💥 뚫렸습니다 · 반응이 늦었어요';
+          res('miss');
+        }
+      }, 30);
+    }, rnd(450, 850));
+
+    lanes.forEach(b => {
+      b.onclick = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(windup);
+        clearInterval(timerId);
+        lanes.forEach(x => { x.disabled = true; x.classList.remove('hot'); });
+        const pickIdx = +b.dataset.l;
+        const elap = performance.now() - start;
+        if (pickIdx === target) {
+          b.classList.add('ok');
+          if (elap <= limitMs * 0.58) {
+            fb.className = 'mg-fb perf';
+            fb.textContent = '✨ PERFECT! 슈퍼 디그!';
+            res('perf');
+          } else {
+            fb.className = 'mg-fb good';
+            fb.textContent = '👍 GOOD! 받아 올렸습니다';
+            res('good');
+          }
+        } else {
+          b.classList.add('no');
+          lanes[target].classList.add('hot');
+          fb.className = 'mg-fb miss';
+          fb.textContent = '😅 방향이 어긋났습니다';
+          res('miss');
+        }
+      };
+    });
+  });
+}
+
+function runBlockRound(stage, fb, idx) {
+  return new Promise(res => {
+    const names = ['오픈 (좌)', '속공 (중)', '백어택 (우)'];
+    const target = rnd(0, 2);
+    const readStat = Math.max(G.stats.block || 50, G.stats.mental || 50);
+    const clearCue = Math.random() < clamp(0.45 + (readStat - 50) * 0.008, 0.35, 0.85);
+    const cues = [
+      '상대 세터가 왼쪽 안테나 쪽을 슬쩍 봅니다...',
+      '상대 미들 블로커가 중앙에서 빠르게 뜁니다...',
+      '상대 아포짓이 후위에서 강하게 스텝을 밟습니다...'
+    ];
+    const fakeIdx = (target + rnd(1, 2)) % 3;
+    const hintText = clearCue ? cues[target] : '상대 세터가 시선을 숨긴 채 토스합니다... (' + names[fakeIdx] + ' 페인트?)';
+    const limitMs = Math.max(1900, 2600 - idx * 180);
+
+    stage.innerHTML =
+      '<div class="mg-hint">' + hintText + '</div>' +
+      '<div class="mg-lanes" style="margin-top:10px">' +
+      names.map((n, i) => '<button class="mg-lane" data-l="' + i + '" type="button">' +
+        '<span class="ball-ic">🧱</span>' + n + '</button>').join('') +
+      '</div>' +
+      '<div class="mg-timer"><i id="mg-tm"></i></div>';
+
+    const lanes = $$('.mg-lane', stage);
+    const tm = stage.querySelector('#mg-tm');
+    let done = false;
+    const start = performance.now();
+
+    const timerId = setInterval(() => {
+      if (done) return;
+      const elap = performance.now() - start;
+      const pct = Math.max(0, 100 - (elap / limitMs) * 100);
+      tm.style.width = pct + '%';
+      if (elap >= limitMs) {
+        done = true;
+        clearInterval(timerId);
+        lanes.forEach(b => { b.disabled = true; });
+        lanes[target].classList.add('hot');
+        fb.className = 'mg-fb miss';
+        fb.textContent = '⏱️ 점프 타이밍을 놓쳤습니다';
+        res('miss');
+      }
+    }, 40);
+
+    lanes.forEach(b => {
+      b.onclick = () => {
+        if (done) return;
+        done = true;
+        clearInterval(timerId);
+        lanes.forEach(x => { x.disabled = true; });
+        const pickIdx = +b.dataset.l;
+        if (pickIdx === target) {
+          b.classList.add('ok');
+          fb.className = 'mg-fb perf';
+          fb.textContent = '🧱 셧아웃! 완벽한 블로킹!';
+          res('perf');
+        } else if (Math.abs(pickIdx - target) === 1) {
+          b.classList.add('hot');
+          lanes[target].classList.add('ok');
+          fb.className = 'mg-fb good';
+          fb.textContent = '✋ 유효 블로킹! 원터치로 속도를 죽였습니다';
+          res('good');
+        } else {
+          b.classList.add('no');
+          lanes[target].classList.add('hot');
+          fb.className = 'mg-fb miss';
+          fb.textContent = '💥 노블록으로 뚫렸습니다';
+          res('miss');
+        }
+      };
+    });
+  });
+}
+
 function openTrain() {
   const gs = trainGroups();
   const eff = G.fatigue > 65 ? 0.55 : G.fatigue > 40 ? 0.8 : 1;
@@ -5751,7 +6063,10 @@ function openTrain() {
     (eff < 1 ? ' <b style="color:var(--amber)">현재 성장 효율 ' + Math.round(eff * 100) + '%</b>' : '') +
     (form ? '<br><b style="color:' + (form.up === 'down' ? 'var(--danger)' : 'var(--mint)') + '">지난 시즌 ' + form.grade + ' · ' + formTeamText(form) + '</b> → 성장 ' + formMultText(form) : '') +
     '<br><b style="color:var(--amber)">' + growOddsText() + '</b></div>' +
-    '<div class="sh-body">' + gs.map((g, i) => {
+    '<div class="sh-body">' +
+    '<button class="act primary" style="width:100%;margin-bottom:10px" id="train-mg">' +
+    '<div class="at">🎮 실전 미니게임 훈련</div><div class="as">' + POS[G.pos].name + ' 맞춤 미니게임 · 결과에 따라 성장 보너스!</div></button>' +
+    gs.map((g, i) => {
       const keys = Object.keys(g.stats);
       const preview = keys.map(k => {
         const s = STATS.find(x => x.k === k);
@@ -5767,16 +6082,24 @@ function openTrain() {
   el.querySelector('#cancel').onclick = close;
   $$('[data-g]', el).forEach(b => b.onclick = () => {
     close();
-    doTrain(gs[+b.dataset.g], eff);
+    doTrain(gs[+b.dataset.g], eff, 1);
   });
+  const mgBtn = el.querySelector('#train-mg');
+  if (mgBtn) mgBtn.onclick = async () => {
+    close();
+    const res = await playPosMiniGame({ mode: 'train' });
+    const mgMult = res.grade === 'perf' ? 1.45 : res.grade === 'good' ? 1.20 : 0.90;
+    const mgLabel = res.grade === 'perf' ? '✨ PERFECT (×1.45)' : res.grade === 'good' ? '👍 GOOD (×1.20)' : '😅 아쉬운 컨디션 (×0.90)';
+    doTrain(gs[0], eff, mgMult, mgLabel);
+  };
 }
 
-async function doTrain(g, eff) {
+async function doTrain(g, eff, mgMult, mgLabel) {
   UI.busy = true;
   const gains = [];
   let any = false;
   const form = seasonForm(G.lastSeason);
-  const mult = form ? form.mult : 1;
+  const mult = (form ? form.mult : 1) * (mgMult || 1);
   // 훈련 한 번에 한 번 굴린다 — 터지면 이번 훈련의 모든 능력치에 배수가 붙는다
   const tier = growRoll();
   Object.keys(g.stats).forEach(k => {
@@ -5800,6 +6123,7 @@ async function doTrain(g, eff) {
   }
   gains.push(row('피로도', '+' + g.fat, 'down'));
   if (form) gains.push('<div class="rrow wrap"><span class="rk">지난 시즌</span><span class="rv ' + (form.up || '') + '">' + form.grade + ' · ' + formTeamText(form) + ' → 성장 ' + formMultText(form) + '</span></div>');
+  if (mgLabel) gains.unshift(row('미니게임 보너스', mgLabel, mgMult >= 1.4 ? 'gold' : mgMult >= 1.1 ? 'up' : 'down'));
   if (!any) gains.unshift(row('성장', '한계에 가깝습니다', 'down'));
   else if (tier.id !== 'normal') gains.unshift(row('훈련 결과', tier.emoji + ' ' + tier.label + '!', tier.cls));
   save();
@@ -6436,7 +6760,8 @@ async function runClutch(tgt) {
   M.clutch++;
   const list = TACTICS[G.pos].map(t => ({ t: t, p: tacticProb(t) }));
   const choice = await new Promise(res => renderClutch(list, res));
-  const ok = Math.random() < choice.p;
+  const prob = choice.mgBonus != null ? clamp(choice.p + choice.mgBonus, 0.12, 0.97) : choice.p;
+  const ok = Math.random() < prob;
   G.clutchStat.n++;
   if (ok) {
     M.a++; M.lastWin = true;
@@ -6484,14 +6809,19 @@ function renderClutch(list, resolve) {
         '<span class="tdinfo"><span class="tds">' + STATS.find(s => s.k === t.stat).n + ' ' + G.stats[t.stat] + '</span>' +
         ' · <span class="tdd">' + t.desc + '</span></span></div></div>' +
         '</button>';
-    }).join('') + '</div>' +
+    }).join('') +
+    '<button class="tact" id="clutch-mg" style="border-color:rgba(96,165,250,.55);background:rgba(37,99,235,.14)">' +
+    '<div><div class="tn">🎮 직접 플레이로 승부</div>' +
+    '<div class="td"><span class="tdinfo">' + POS[G.pos].name + ' 맞춤 미니게임 1판 · 성공 시 승부처 확률 대폭 상승!</span></div></div>' +
+    '</button>' +
+    '</div>' +
     '</div>';
   /* 승부처 모달이 열린 동안은 빨리감기 버튼을 숨긴다 (backdrop-filter가 쓰이므로 오버레이를 붙이기 전에) */
   const sk = $('#skip');
   const skDisplay = sk ? sk.style.display : '';
   if (sk) sk.style.display = 'none';
   document.body.appendChild(el);
-  $$('.tact', el).forEach(b => {
+  $$('.tact[data-i]', el).forEach(b => {
     b.onclick = () => {
       const c = list[+b.dataset.i];
       if (sk) sk.style.display = skDisplay;
@@ -6499,6 +6829,16 @@ function renderClutch(list, resolve) {
       resolve(c);
     };
   });
+  const cmg = el.querySelector('#clutch-mg');
+  if (cmg) cmg.onclick = async () => {
+    el.style.display = 'none';
+    const mgRes = await playPosMiniGame({ mode: 'clutch' });
+    const base = list[0];
+    const mgBonus = mgRes.grade === 'perf' ? 0.25 : mgRes.grade === 'good' ? 0.10 : -0.10;
+    if (sk) sk.style.display = skDisplay;
+    el.remove();
+    resolve({ t: base.t, p: base.p, mgBonus });
+  };
 }
 
 function showClutchResult(ok, t) {
