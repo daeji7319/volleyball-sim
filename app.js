@@ -5271,6 +5271,7 @@ function hubHTML() {
 
     /* 어느 단계에서든 바로 은퇴 — 확인 시트를 거친다 */
     '<div class="retirewrap">' +
+    '<button class="btn ghost" id="hub-share" type="button" style="margin-bottom:8px">📤 내 커리어 공유하기</button>' +
     '<button class="btn ghost retirebtn" id="retirenow">현역 은퇴</button>' +
     '<div class="rthin"><span>' + stageLabel() + '</span><span>' + (isEN()
       ? ' · summarize your career so far' : ' 단계 · 지금까지 기록으로 총결산') + '</span></div>' +
@@ -5417,6 +5418,8 @@ function bindHub() {
     if (ok) resetGame();
   };
   /* 상시 현역 은퇴 — 실수로 탭해도 확인 시트에서 한 번 더 물어본다 */
+  const hs = $('#hub-share');
+  if (hs) hs.onclick = () => openShareModal();
   const rn = $('#retirenow');
   if (rn) rn.onclick = async () => {
     if (UI.busy) return;
@@ -8265,16 +8268,126 @@ function retireHTML() {
     '</div></div>' +
     (awards ? '<div class="shelf" style="margin-top:12px">' + awards + '</div>' : '') +
     '<div style="margin-top:20px">' +
+    '<button class="btn primary" id="retire-share-btn" type="button" style="margin-bottom:10px">📤 내 커리어 카드 공유하기</button>' +
     '<button class="btn ghost" id="retire-hof-btn" type="button" style="margin-bottom:10px">🏆 명예의 전당 · Top 10 보기</button>' +
     '<button class="btn" id="newcareer">새 커리어 시작</button></div>' +
     '</div>';
 }
 
 function bindRetire() {
+  const rs = $('#retire-share-btn');
+  if (rs) rs.onclick = () => openShareModal();
   const h = $('#retire-hof-btn');
   if (h) h.onclick = () => openHofModal('retired');
   const b = $('#newcareer');
   if (b) b.onclick = () => resetGame();
+}
+
+function careerShareText() {
+  if (!G) return '';
+  const c = G.career || {};
+  const titles = (G.trophy ? (G.trophy.cup || 0) + (G.trophy.league || 0) + (G.trophy.intl || 0) : 0);
+  const mvp = (c.awards || []).filter(a => a.name === 'MVP').length;
+  const ov = Math.round(overall());
+  const peak = Math.round(Math.max(c.peak || 0, ov));
+  const rec = (c.m || 0) + '전 ' + (c.w || 0) + '승 ' + (c.l || 0) + '패';
+  const statLine = G.pos === 'L'
+    ? ('리시브 ' + (c.rcvOk || 0).toLocaleString('ko-KR') + ' · 디그 ' + (c.dig || 0).toLocaleString('ko-KR'))
+    : ('통산 ' + (c.pts || 0).toLocaleString('ko-KR') + '득점');
+  const flow = collectTeamHistory(G).join(' → ');
+  return [
+    '🏐 [배구선수 키우기] ' + (G.prodigy ? '🌟 레전드 재능 · ' : '') + G.name + ' (No.' + jerseyNo() + ' · ' + POS[G.pos].name + ')',
+    curNat().flag + ' ' + curNat().name + ' · ' + (G.gender === 'F' ? '여자부' : '남자부') + ' · ' + physText() + ' · 만 ' + G.age + '세',
+    '소속 이력: ' + flow,
+    '최고 OVR ' + peak + ' · ' + rec + ' · ' + statLine + ' · 우승 ' + titles + '회 · MVP ' + mvp + '회',
+    '👉 나도 키워보기: https://volleyball-sim-slva.vercel.app'
+  ].join('\n');
+}
+
+function drawCareerCardPNG() {
+  const cv = document.createElement('canvas');
+  cv.width = 760; cv.height = 420;
+  const ctx = cv.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 760, 420);
+  grad.addColorStop(0, '#0f172a');
+  grad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 760, 420);
+
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(16, 16, 728, 388);
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.fillText('VOLLEYBALL CAREER SIMULATOR', 40, 56);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 38px sans-serif';
+  ctx.fillText(G.name + '  No.' + jerseyNo(), 40, 108);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 20px sans-serif';
+  ctx.fillText(curNat().name + ' · ' + (G.gender === 'F' ? '여자부' : '남자부') + ' · ' + POS[G.pos].name + ' · ' + physText(), 40, 144);
+
+  const c = G.career || {};
+  const ov = Math.round(overall());
+  const peak = Math.round(Math.max(c.peak || 0, ov));
+  const titles = (G.trophy ? (G.trophy.cup || 0) + (G.trophy.league || 0) + (G.trophy.intl || 0) : 0);
+  const mvp = (c.awards || []).filter(a => a.name === 'MVP').length;
+
+  const boxes = [
+    ['최고 OVR', String(peak)],
+    ['우승', titles + '회'],
+    ['MVP', mvp + '회'],
+    [G.pos === 'L' ? '리시브·디그' : '통산 득점', G.pos === 'L' ? (((c.rcvOk || 0) + (c.dig || 0)).toLocaleString('ko-KR')) : ((c.pts || 0).toLocaleString('ko-KR') + '점')]
+  ];
+  boxes.forEach((b, i) => {
+    const x = 40 + i * 172;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.fillRect(x, 175, 158, 92);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, 175, 158, 92);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 15px sans-serif';
+    ctx.fillText(b[0], x + 14, 204);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(b[1], x + 14, 246);
+  });
+
+  const flow = collectTeamHistory(G).join(' → ');
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 17px sans-serif';
+  ctx.fillText(flow.length > 52 ? flow.slice(0, 50) + '…' : flow, 40, 314);
+
+  ctx.fillStyle = '#60a5fa';
+  ctx.font = 'bold 17px sans-serif';
+  ctx.fillText('https://volleyball-sim-slva.vercel.app', 40, 368);
+
+  return cv.toDataURL('image/png');
+}
+
+function openShareModal() {
+  if (!G) return;
+  const txt = careerShareText();
+  const pngUrl = drawCareerCardPNG();
+  const el = document.createElement('div');
+  el.className = 'sheet-wrap';
+  el.innerHTML = '<div class="sheet"><div class="grab"></div>' +
+    '<div class="sh-title">📤 내 커리어 공유하기</div>' +
+    '<div class="sh-sub">카드를 이미지로 저장하거나 아래 텍스트를 길게 눌러 복사해 커뮤니티·SNS에 올리세요.</div>' +
+    '<img src="' + pngUrl + '" alt="커리어 카드" style="width:100%;border-radius:12px;border:1px solid rgba(148,163,184,.25);margin-bottom:10px">' +
+    '<a class="act primary wide" id="dl-card" href="' + pngUrl + '" download="' + esc(G.name || 'volleyball') + '-career.png" style="display:block;text-align:center;text-decoration:none;margin-bottom:10px">' +
+    '<div class="at">🖼️ 커리어 카드 이미지 저장</div><div class="as">PNG 이미지 다운로드</div></a>' +
+    '<div class="share-pre" id="share-txt">' + esc(txt) + '</div>' +
+    '<button class="btn ghost" id="share-close" type="button" style="margin-top:12px">닫기</button></div>';
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('in'));
+  const close = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 180); };
+  el.querySelector('#share-close').onclick = close;
+  el.onclick = e => { if (e.target === el) close(); };
 }
 
 /* --------------------------- 계정 · 클라우드 저장 --------------------------- */
