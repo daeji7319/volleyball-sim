@@ -6601,10 +6601,56 @@ function bindSeason(ev) {
 }
 
 /* ----- 고교 졸업 진로 선택 ----- */
+function hsOverseasOffers(ev) {
+  if (ev && Array.isArray(ev.ovsOffers)) return ev.ovsOffers;
+  const ov = overall();
+  if (ov < 60) {
+    if (ev) ev.ovsOffers = [];
+    return [];
+  }
+  const natCode = curNat().code;
+  const keys = ['JPN', 'ITA', 'POL', 'TUR'].filter(k => {
+    const L = LEAGUES[k];
+    return L && L.country !== natCode;
+  });
+  const count = ov >= 68 ? 2 : 1;
+  const pickedKeys = keys.slice(0, count);
+  const out = [];
+  pickedKeys.forEach((key, idx) => {
+    const L = LEAGUES[key];
+    if (!L) return;
+    const teams = leagueTeamsOf(L).slice().sort((a, b) => a.rating - b.rating);
+    const pool = teams.slice(0, Math.min(4, teams.length));
+    const team = pool[Math.min(pool.length - 1, idx)] || teams[0];
+    const t = clamp((ov - 60) / 30, 0, 1);
+    const raw = L.sal[0] * 0.16 + (L.sal[1] - L.sal[0]) * (0.03 + t * 0.05);
+    out.push({
+      leagueKey: key, team: team,
+      leagueLabel: leagueNameOf(L) + ' · ' + L.country, country: L.country, cur: L.cur,
+      salary: Math.round(raw / 10000) * 10000, years: 2
+    });
+  });
+  if (ev) ev.ovsOffers = out;
+  return out;
+}
+
 function routeHTML() {
+  const ev = G.pending && G.pending[0];
   const ov = Math.round(overall());
   const ready = ov >= 68;
   const jp = curNat().code === 'JP';
+  const ovsOffers = hsOverseasOffers(ev);
+  const ovsHTML = ovsOffers.length
+    ? '<div class="section" style="margin-top:18px">' +
+      '<div class="sec-head"><h2>🌍 해외 구단 직행 오퍼</h2><div class="ov">OVR 60+ 달성</div></div>' +
+      '<div class="teamlist">' + ovsOffers.map((o, i) => {
+        const pay = LEAGUES[o.leagueKey].sym + (o.salary >= 1e6 ? (o.salary / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(o.salary / 1e3) + 'K');
+        return '<button class="teamrow" data-hsovs="' + i + '">' +
+          '<span class="tname">' + esc(o.team.name) + '</span>' +
+          '<span class="tag">' + esc(o.leagueLabel) + ' · 연봉 ' + pay + ' · 2년</span>' +
+          '<b class="tr">' + o.team.rating + '</b></button>';
+      }).join('') + '</div></div>'
+    : '';
   return '<div class="evscreen">' +
     '<div class="evhead"><div class="evkick">고교 졸업 · 진로 선택</div>' +
     '<h2>대학 진학? <em>프로 도전?</em></h2>' +
@@ -6615,17 +6661,42 @@ function routeHTML() {
     '<div class="k"><div class="kk">수상</div><div class="vv">' + (G.career.awards.length ? G.career.awards.length + '회' : '—') + '</div></div>' +
     '<div class="k"><div class="kk">팬 인기도</div><div class="vv">' + Math.round(G.popularity) + '</div></div>' +
     '</div>' +
-    '<div class="hint" style="margin-top:14px">' + (ready
-      ? '<b>지금 실력이면 ' + (jp ? 'SV.리그 드래프트' : '얼리 드래프트') + '에서도 통합니다.</b> 그래도 대학 3년을 보내면 드래프트 순위와 첫 연봉이 더 올라갑니다.'
-      : '대학에서 3년 더 뛰며 스탯과 수상 실적을 쌓으면 드래프트 순위가 크게 올라갑니다.') + '</div>' +
+    '<div class="hint" style="margin-top:14px">' + (ovsOffers.length
+      ? '<b>OVR 60 이상 달성!</b> 해외 구단에서도 직행 오퍼가 왔습니다. 해외로 바로 떠나거나 국내 대학·드래프트에 도전할 수 있어요.'
+      : (ready
+        ? '<b>지금 실력이면 ' + (jp ? 'SV.리그 드래프트' : '얼리 드래프트') + '에서도 통합니다.</b> 그래도 대학 3년을 보내면 드래프트 순위와 첫 연봉이 더 올라갑니다.'
+        : '대학에서 3년 더 뛰며 스탯과 수상 실적을 쌓으면 드래프트 순위가 크게 올라갑니다.')) + '</div>' +
     '<div style="margin-top:18px">' +
     '<button class="btn" id="tocollege">대학 진학 · ' + esc(jp ? '일본 대학' : 'U-리그') + '</button>' +
     '<button class="btn ghost" id="early">' + (jp ? 'SV.리그 드래프트 도전' : '프로 얼리 드래프트 도전') + '</button>' +
-    '</div></div>';
+    '</div>' + ovsHTML + '</div>';
 }
 function bindRoute() {
+  const ev = G.pending && G.pending[0];
+  const ovsOffers = hsOverseasOffers(ev);
   $('#tocollege').onclick = () => { G.pending.shift(); pushPending({ type: 'college' }); save(); render(); };
   $('#early').onclick = () => { const yr = seasonYear() + 1; G.pending.shift(); pushPending({ type: 'draft', data: { year: yr } }); save(); render(); };
+  $$('[data-hsovs]').forEach(b => b.onclick = () => {
+    const o = ovsOffers[+b.dataset.hsovs];
+    if (!o) return;
+    const L = LEAGUES[o.leagueKey];
+    G.team = { name: o.team.name, short: o.team.short, rating: o.team.rating, country: L.country, leagueKey: L.key, league: leagueNameOf(L) };
+    G.stage = 'pro';
+    G.proYear = 1;
+    G.age = Math.max(G.age, 19);
+    G.proStartYear = seasonYear() + 1;
+    G.yearIndex = 0;
+    G.turn = 0;
+    G.cur = L.cur;
+    G.salary = o.salary;
+    G.draft = '고졸 해외 직행 (' + leagueNameOf(L) + ')';
+    G.adapt = 30;
+    G.contractYears = o.years || 2;
+    G.nextFA = 3;
+    G.popularity = clamp(G.popularity + 4, 0, 100);
+    G.pending.shift();
+    save(); UI.screen = 'hub'; render();
+  });
 }
 
 /* ----- 유스 졸업 · 첫 프로 계약 (일본·유럽·미국·브라질 국적) ----- */
