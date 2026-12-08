@@ -1847,6 +1847,18 @@ function growAdd(baseLo, baseHi, tier, eff, dim) {
   const add = Math.round(raw * (eff == null ? 1 : eff) * (dim == null ? 1 : dim) * ageMult * ovMult);
   return Math.max(0, add);
 }
+/* 성장 풀 — OVR 가중치가 붙은 모든 능력치를 후보로 둔다.
+   예전에는 keys(주요 2개) + 체력·멘탈만 굴려서, 훈련 메뉴에 없는 능력치(예: 아웃사이드 히터의
+   블로킹·서브, 아포짓의 리시브)는 경기·시즌 성장에서 영원히 제외됐다. 그 결과 포지션마다
+   닿을 수 있는 OVR 상한이 갈렸고, 가중치가 3개 스탯에 몰린 리베로만 100에 가깝게 올라갔다. */
+function growthPool() {
+  const w = (POS[G.pos] && POS[G.pos].w) || {};
+  const pool = [];
+  for (const k in w) if (w[k] > 0) pool.push(k);
+  if (!pool.length) pool.push('stamina');
+  return pool;
+}
+
 function growOddsText() {
   const l = 1 + growLuck();
   return '✨ 대성공 ' + Math.round(GROW_TIERS[1].p * l * 100) + '% · 🔥 한계 돌파 ' + Math.round(GROW_TIERS[0].p * l * 100) + '%';
@@ -2856,7 +2868,7 @@ function applySeasonResult(res) {
   const form = G.lastSeason
     ? seasonForm({ perf: seasonPerfNow, rank: res.rank, teams: res.rows.length, poTxt: '' })
     : null;
-  const pool = POS[G.pos].keys.concat(['stamina', 'mental']);
+  const pool = growthPool();
   const tier = growRoll(clamp(condLuck() + (form ? form.luck : 0), -0.35, 0.6));
   // 성장하는 능력치 개수도 성적을 따라간다 — 잘한 시즌은 더 많이, 부진한 시즌은 더 적게
   const picks = form ? (form.mult >= 1.35 ? 6 : form.mult >= 1.08 ? 5 : form.mult < 0.8 ? 2 : 4) : 4;
@@ -5839,7 +5851,7 @@ function skipMatchApply(win, oppRating) {
   G.fatigue = clamp(G.fatigue + rnd(10, 16), 0, 100);
   G.injuryRisk = clamp(G.injuryRisk + rnd(4, 9), 0, 100);
   /* 경기 후 성장 — 승리하면 조금 더 큰 폭 */
-  const pool = POS[G.pos].keys.concat(['stamina', 'mental']);
+  const pool = growthPool();
   const tier = growRoll();
   const picked = [];
   for (let i = 0; i < 3; i++) {
@@ -5960,28 +5972,28 @@ async function runPostSkip() {
 /* 포지션별 전용 훈련 세트 — 세터·리베로·공격수·미들블로커가 서로 다른 메뉴를 받는다 */
 const TRAIN_SETS = {
   OH: [
-    { id: 'spike', name: '스파이크 결정력', desc: '오픈 · 후위 공격 마무리', stats: { spike: [3, 5], stamina: [0, 1] }, fat: 15 },
-    { id: 'recv', name: '리시브 · 수비', desc: '강서브 받아내기 · 코트 커버', stats: { receive: [2, 4], stamina: [0, 2] }, fat: 13 },
-    { id: 'srv', name: '서브 · 백어택', desc: '서브 압박 · 후위 공격 가담', stats: { serve: [2, 4], spike: [0, 2] }, fat: 12 },
-    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [2, 4], mental: [1, 2] }, fat: 11 }
+    { id: 'spike', name: '스파이크 결정력', desc: '오픈 · 후위 공격 마무리', stats: { spike: [6, 9], serve: [1, 2] }, fat: 15 },
+    { id: 'recv', name: '리시브 · 수비', desc: '강서브 받아내기 · 코트 커버', stats: { receive: [5, 8], block: [1, 2] }, fat: 13 },
+    { id: 'srv', name: '서브 · 백어택', desc: '서브 압박 · 후위 공격 가담', stats: { serve: [4, 7], spike: [1, 2] }, fat: 12 },
+    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [4, 7], mental: [2, 4] }, fat: 11 }
   ],
   OP: [
-    { id: 'spike', name: '아포짓 강타', desc: '오른쪽에서 내려찍는 결정타', stats: { spike: [3, 5], serve: [0, 2] }, fat: 15 },
-    { id: 'blk', name: '블로킹 · 높이', desc: '상대 오픈 공격 차단', stats: { block: [2, 4], stamina: [0, 2] }, fat: 13 },
-    { id: 'srv', name: '서브 · 파이프', desc: '강서브 · 후위 공격', stats: { serve: [2, 4], spike: [0, 2] }, fat: 12 },
-    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [2, 4], mental: [1, 2] }, fat: 11 }
+    { id: 'spike', name: '아포짓 강타', desc: '오른쪽에서 내려찍는 결정타', stats: { spike: [5, 7], serve: [1, 2] }, fat: 15 },
+    { id: 'blk', name: '블로킹 · 높이', desc: '상대 오픈 공격 차단', stats: { block: [4, 7], receive: [1, 2] }, fat: 13 },
+    { id: 'srv', name: '서브 · 파이프', desc: '강서브 · 후위 공격', stats: { serve: [4, 7], spike: [1, 2] }, fat: 12 },
+    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [4, 7], mental: [2, 4] }, fat: 11 }
   ],
   MB: [
-    { id: 'quick', name: '속공 타이밍', desc: '세터와 호흡 · 빠른 공격', stats: { spike: [2, 4], mental: [1, 2] }, fat: 14 },
-    { id: 'blk', name: '블로킹 벽', desc: '리드 · 이동 블로킹', stats: { block: [3, 5], stamina: [0, 2] }, fat: 14 },
-    { id: 'srv', name: '서브 · 위치선정', desc: '짧은 서브 · 네트 플레이', stats: { serve: [2, 3], block: [0, 2] }, fat: 11 },
-    { id: 'phy', name: '점프 · 체력', desc: '높이를 지키는 점프 근력', stats: { stamina: [2, 4], block: [0, 2] }, fat: 12 }
+    { id: 'quick', name: '속공 타이밍', desc: '세터와 호흡 · 빠른 공격', stats: { spike: [5, 9], mental: [1, 3] }, fat: 14 },
+    { id: 'blk', name: '블로킹 벽', desc: '리드 · 이동 블로킹', stats: { block: [5, 8], serve: [1, 2] }, fat: 14 },
+    { id: 'srv', name: '서브 · 위치선정', desc: '짧은 서브 · 네트 플레이', stats: { serve: [3, 6], receive: [2, 4] }, fat: 11 },
+    { id: 'phy', name: '점프 · 체력', desc: '높이를 지키는 점프 근력', stats: { stamina: [4, 7], block: [1, 2] }, fat: 12 }
   ],
   S: [
-    { id: 'toss', name: '토스 정밀도', desc: '공격수 손끝에 맞는 토스', stats: { mental: [3, 5], receive: [0, 2] }, fat: 12 },
-    { id: 'tact', name: '경기 운영 · 전술', desc: '상대 블로킹 읽기 · 조율', stats: { mental: [2, 4], serve: [0, 2] }, fat: 10 },
-    { id: 'blk', name: '블로킹 · 서브', desc: '네트 앞 가담 · 서브 압박', stats: { block: [2, 4], serve: [1, 3] }, fat: 13 },
-    { id: 'phy', name: '민첩성 · 체력', desc: '빠른 발과 풀세트 지구력', stats: { stamina: [2, 4], mental: [0, 2] }, fat: 11 }
+    { id: 'toss', name: '토스 정밀도', desc: '공격수 손끝에 맞는 토스', stats: { mental: [5, 8], receive: [1, 2] }, fat: 12 },
+    { id: 'tact', name: '경기 운영 · 전술', desc: '상대 블로킹 읽기 · 조율', stats: { mental: [4, 7], serve: [1, 2] }, fat: 10 },
+    { id: 'blk', name: '블로킹 · 서브', desc: '네트 앞 가담 · 서브 압박', stats: { block: [3, 6], serve: [3, 5] }, fat: 13 },
+    { id: 'phy', name: '민첩성 · 체력', desc: '빠른 발과 풀세트 지구력', stats: { stamina: [4, 7], mental: [1, 3] }, fat: 11 }
   ],
   L: [
     { id: 'recv', name: '서브 리시브', desc: '강서브를 정면으로 받아내기', stats: { receive: [3, 5], mental: [0, 2] }, fat: 13 },
@@ -7156,7 +7168,7 @@ function applyMatchResult(win) {
   G.injuryRisk = clamp(G.injuryRisk + (isIntlMatch ? rnd(2, 5) : rnd(4, 9)), 0, 100);
   rows.push(row('피로도', '+' + Math.round(G.fatigue - fatBefore), 'down'));
 
-  const pool = POS[G.pos].keys.concat(['stamina', 'mental']);
+  const pool = growthPool();
   const picked = [];
   // 경기 후 성장에도 확률형 밴드가 붙는다 — 승리하면 성공률·성장량 모두 유리
   const tier = growRoll();
@@ -9537,7 +9549,16 @@ function hofCalc(g, fallbackKey) {
     : ((g.career && g.career.pts) || 0));
   const best7 = ((g.career && g.career.awards) || []).filter(a => a.name === '베스트7').length;
   const teams = collectTeamHistory(g);
-  const careerScore = peak * 10 + titles * 120 + mvps * 100 + intlMedals * 90 + (g.proYear || 0) * 15 + Math.min(300, Math.floor(totalPts / 100));
+  /* 커리어 활약 점수 — 포지션마다 쌓이는 기록 종류가 달라 단순 합산하면
+     리시브·디그가 많은 리베로와 공격수만 유리하고, 토스·속공 위주인 세터·미들블로커는
+     같은 활약을 해도 점수가 절반 아래로 깔렸다. 포지션별 기여도를 같은 자로 재서 넣는다.
+     (표시되는 통산 기록 total_pts 는 그대로 둔다) */
+  const activity = g.pos === 'S'
+    ? (((g.career && g.career.pts) || 0) + ((g.career && g.career.setOk) || 0) * 0.5)
+    : g.pos === 'MB'
+      ? ((g.career && g.career.pts) || 0) * 1.6
+      : totalPts;
+  const careerScore = peak * 10 + titles * 120 + mvps * 100 + intlMedals * 90 + (g.proYear || 0) * 15 + Math.min(300, Math.floor(activity / 100));
   return {
     player_key: g.hofKey || fallbackKey || (g === G ? hofEnsureKey() : null),
     player_name: g.name || '선수',
