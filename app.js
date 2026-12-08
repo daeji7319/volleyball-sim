@@ -9657,6 +9657,8 @@ async function hofFetch(filter) {
   const seen = new Set();
   for (let i = 0; i < raw.length; i++) {
     const r = raw[i];
+    /* 옛 버전 클라이언트(999,999 하한)가 남긴 값이 들어와도 표시는 10,040으로 정리한다 */
+    if (isSpecialMaxName(r.player_name) && Number(r.career_score) > 10040) r.career_score = 10040;
     const sig = [r.player_name, r.gender, r.pos, r.nationality, r.team_name, r.career_score].join('|');
     if (seen.has(sig)) continue;
     seen.add(sig);
