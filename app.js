@@ -2944,11 +2944,11 @@ function poRound() {
 
 function awardSeries(r) {
   const n = r.name;
-  if (n === '챔피언결정전') { G.trophy.league++; G.season.titles++; addAward(isSemi() ? '실업 챔피언' : 'V-리그 챔피언'); return isSemi() ? '실업 챔피언' : 'V-리그 챔피언'; }
-  if (n === '1위 결정전') { G.trophy.league++; G.season.titles++; addAward('실업 챔피언'); return '실업 챔피언'; }
+  if (n === '챔피언결정전') { G.trophy.league++; G.season.titles++; if (G.stage === 'pro') addClubTitle(); addAward(isSemi() ? '실업 챔피언' : 'V-리그 챔피언'); return isSemi() ? '실업 챔피언' : 'V-리그 챔피언'; }
+  if (n === '1위 결정전') { G.trophy.league++; G.season.titles++; if (G.stage === 'pro') addClubTitle(); addAward('실업 챔피언'); return '실업 챔피언'; }
   if (n === '전국체전 결승' || n === hsCupName() + ' 결승') { G.trophy.cup++; G.season.titles++; addAward(hsCupName() + ' 우승'); return hsCupName() + ' 우승'; }
   if (n === 'U-리그 챔피언전' || n === colCupName()) { G.season.titles++; addAward(curNat().code === 'KR' ? 'U-리그 챔피언' : colCupName().replace(' 챔피언전', '') + ' 우승'); return curNat().code === 'KR' ? 'U-리그 챔피언' : colCupName() + ' 우승'; }
-  if (n === '리그 결승') { G.trophy.league++; G.season.titles++; addAward('리그 우승'); return '리그 우승'; }
+  if (n === '리그 결승') { G.trophy.league++; G.season.titles++; if (G.stage === 'pro') addClubTitle(); addAward('리그 우승'); return '리그 우승'; }
   if (n.indexOf('챔피언스리그') >= 0 || n.indexOf('아시아') >= 0) {
     G.trophy.intl++; G.season.titles++; addAward('국제 클럽대회 우승'); return '국제 클럽대회 우승';
   }
@@ -3548,6 +3548,166 @@ function jerseyNo() {
   return old != null ? old : posDefaultNo(G.pos);
 }
 
+/* ---------------------- 영구 결번 (retired jersey) ------------------------------
+   한 구단에서 오래 뛰며 우승·수상을 쌓은 선수가 은퇴하면, 그 구단은 등번호를 영구 결번으로
+   지정한다. 결번 기록은 이 기기의 localStorage(vball_retired_numbers)에 구단별로 남겨서,
+   다음 커리어에서 그 구단에 입단하면 같은 번호를 피해 배정한다. */
+const RETNO_KEY = 'vball_retired_numbers';
+
+function retnoAll() {
+  try {
+    const v = JSON.parse(localStorage.getItem(RETNO_KEY) || '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch (e) { return {}; }
+}
+function retnoSetAll(v) {
+  try { localStorage.setItem(RETNO_KEY, JSON.stringify(v || {})); } catch (e) {}
+}
+function clubKey(name) { return normTeamLabel(name || ''); }
+
+/* 한 구단의 영구 결번 목록 — 기기 저장분 + 지금 세이브의 결번 기록 */
+function retiredNumbersOf(club) {
+  const k = clubKey(club);
+  if (!k) return [];
+  const all = retnoAll();
+  const out = Array.isArray(all[k]) ? all[k].slice() : [];
+  const mine = (G && Array.isArray(G.retiredJerseys) ? G.retiredJerseys : []).filter(r => clubKey(r.club) === k);
+  mine.forEach(r => { if (!out.some(x => Number(x.no) === Number(r.no))) out.push(r); });
+  return out;
+}
+function retiredNoRegister(club, entry) {
+  const k = clubKey(club);
+  if (!k || !entry || !entry.no) return;
+  const all = retnoAll();
+  const arr = Array.isArray(all[k]) ? all[k] : [];
+  if (!arr.some(x => Number(x.no) === Number(entry.no))) {
+    arr.push({ no: Number(entry.no), name: entry.name || '', year: entry.year || seasonYear(), key: entry.key || '' });
+  }
+  all[k] = arr.slice(-30);
+  retnoSetAll(all);
+}
+
+/* 결번을 피한 번호 — 포지션 기본 번호에서 시작해 1~99를 돌며 빈 번호를 찾는다 */
+function freeJerseyNumber(club, pos) {
+  const used = retiredNumbersOf(club).map(r => Number(r.no));
+  const start = posDefaultNo(pos);
+  for (let i = 0; i < 99; i++) {
+    const cand = ((start - 1 + i) % 99) + 1;
+    if (used.indexOf(cand) < 0) return cand;
+  }
+  return posDefaultNo(pos);
+}
+
+/* 그 구단에서 받은 MVP·베스트7 수상 횟수 */
+function clubHonorCount(club) {
+  const k = clubKey(club);
+  if (!k) return 0;
+  return ((G && G.career && G.career.awards) || []).filter(a =>
+    a && a.team && clubKey(a.team) === k && (a.name === 'MVP' || a.name === '베스트7')).length;
+}
+
+/* 은퇴 판정 — 구단 레전드 조건을 만족한 구단의 등번호를 영구 결번으로 지정한다.
+   ① 한 구단 4시즌 이상 + (리그 우승 1회 이상 또는 MVP/베스트7 1회 이상)
+   ② 한 구단 6시즌 이상 + 커리어 최고 OVR 85 이상
+   여러 구단이 조건을 넘기면 기여도(시즌 수·우승) 순으로 최대 2곳. */
+function legacyClubs() {
+  const peak = Math.round(Math.max(((G && G.career && G.career.peak) || 0), G ? overall() : 0));
+  const seasonsMap = (G && G.clubSeasons) || {};
+  const titlesMap = (G && G.clubTitles) || {};
+  const names = (G && G.clubNames) || {};
+  const out = [];
+  Object.keys(seasonsMap).forEach(k => {
+    const seasons = seasonsMap[k] || 0;
+    if (!seasons) return;
+    const titles = titlesMap[k] || 0;
+    const club = names[k] || k;
+    const honors = clubHonorCount(club);
+    const legend = (seasons >= 4 && (titles >= 1 || honors >= 1)) || (seasons >= 6 && peak >= 85);
+    if (!legend) return;
+    out.push({ club: club, key: k, no: jerseyNo(), seasons: seasons, titles: titles, honors: honors, peak: peak, year: seasonYear(), name: (G && G.name) || '' });
+  });
+  out.sort((a, b) => (b.seasons - a.seasons) || (b.titles - a.titles) || (b.honors - a.honors));
+  return out.slice(0, 2);
+}
+
+function grantRetiredJerseys() {
+  if (!G) return [];
+  const list = legacyClubs();
+  if (!list.length) return [];
+  G.retiredJerseys = list;
+  list.forEach(r => retiredNoRegister(r.club, r));
+  return list;
+}
+
+/* 구단이 바뀌었을 때 등번호가 그 구단의 영구 결번과 겹치면 자동으로 다른 번호를 준다 */
+function guardRetiredNumber() {
+  if (!G || G.stage !== 'pro' || !G.team || !G.team.name) return;
+  const club = G.team.name;
+  const list = retiredNumbersOf(club);
+  if (!list.length) return;
+  const cur = jerseyNo();
+  const hit = list.filter(r => Number(r.no) === cur)[0];
+  if (!hit) return;
+  const next = freeJerseyNumber(club, G.pos);
+  if (!next || next === cur) return;
+  G.number = next; G.jersey = next;
+  save();
+  setTimeout(() => toast('🎖️ ' + club + ' No.' + cur + '은 ' + (hit.name || '레전드') + '의 영구 결번입니다 · No.' + next + '(으)로 배정했습니다'), 80);
+}
+
+/* 등번호 변경 시트 — 그 구단의 영구 결번 번호는 선택할 수 없다 */
+function openJerseySheet() {
+  if (!G || UI.busy) return;
+  const club = (G.stage === 'pro' && G.team) ? G.team.name : '';
+  const retired = club ? retiredNumbersOf(club) : [];
+  const cur = jerseyNo();
+  const el = document.createElement('div');
+  el.className = 'sheet-wrap';
+  el.innerHTML = '<div class="sheet"><div class="grab"></div>' +
+    '<div class="sh-title">등번호 변경</div>' +
+    '<div class="sh-sub">' + (club ? esc(club) + ' 유니폼 번호 · 1~99' : '유니폼 번호 · 1~99') + '</div>' +
+    '<div class="sh-body">' +
+    '<div class="numrow"><div class="numbox"><span class="nhash">#</span>' +
+    '<input class="numinput" id="jno" type="text" inputmode="numeric" autocomplete="off" maxlength="2" value="' + cur + '" aria-label="등번호 1에서 99"></div>' +
+    '<button class="numrand" id="jnorand" type="button">🎲 랜덤</button></div>' +
+    '<div class="numchips">' + NUM_PRESETS.map(n => {
+      const rj = retired.filter(r => Number(r.no) === n)[0];
+      return '<button class="numchip' + (cur === n ? ' on' : '') + '" data-jnum="' + n + '" type="button"' +
+        (rj ? ' disabled title="영구 결번"' : '') + ' style="' + (rj ? 'opacity:.45;text-decoration:line-through;' : '') + '">' + n + '</button>';
+    }).join('') + '</div>' +
+    (retired.length
+      ? '<div class="hint" style="margin-top:12px;line-height:1.7">🎖️ <b>영구 결번</b> — 선택할 수 없습니다<br>' +
+        retired.map(r => '<b>No.' + r.no + '</b> ' + esc(r.name || '레전드') + ' <span style="opacity:.7">(' + esc(r.club || club) + ')</span>').join('<br>') + '</div>'
+      : '<div class="hint" style="margin-top:12px">' + (club ? '이 구단에 등록된 영구 결번은 아직 없습니다.' : '프로 구단에 입단하면 영구 결번 번호가 표시됩니다.') + '</div>') +
+    '</div>' +
+    '<button class="btn primary" id="jnosave" type="button">이 번호로 변경</button>' +
+    '<button class="btn ghost" id="jnocancel" type="button">취소</button></div>';
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('in'));
+  const close = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 180); };
+  const input = el.querySelector('#jno');
+  el.querySelector('#jnocancel').onclick = close;
+  el.querySelector('#jnorand').onclick = () => { input.value = String(freeJerseyNumber(club, G.pos)); };
+  el.querySelectorAll('[data-jnum]').forEach(b => {
+    if (b.disabled) return;
+    b.onclick = () => { input.value = b.dataset.jnum; };
+  });
+  const commit = () => {
+    const n = normNumber(input.value);
+    if (n == null) { toast('등번호를 1~99 사이로 입력해 주세요'); input.focus(); return; }
+    const rj = retired.filter(r => Number(r.no) === n)[0];
+    if (rj) { toast('🎖️ No.' + n + '은 ' + (rj.name || '레전드') + '의 영구 결번입니다 · 다른 번호를 선택하세요'); return; }
+    const prev = jerseyNo();
+    G.number = n; G.jersey = n;
+    save();
+    close();
+    render();
+    toast(prev === n ? '등번호 No.' + n + ' 유지' : '등번호를 No.' + n + '(으)로 변경했습니다');
+  };
+  el.querySelector('#jnosave').onclick = commit;
+  if (input) input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
+}
+
 /* 부상 결장 — 이번 경기는 이미 결장으로 묶여 있는가.
    회복·휴식으로 컨디션이 올라가도 이번 경기에는 뛸 수 없고, 다음 경기부터 출전한다. */
 function sitOutNow() {
@@ -3656,6 +3816,11 @@ function load() {
       migrated = true;
     }
     if (g.retireNote == null) g.retireNote = '';
+    // 구단별 시즌·우승 집계와 영구 결번 기록 (예전 세이브는 빈 값으로 시작)
+    if (!g.clubSeasons || typeof g.clubSeasons !== 'object') g.clubSeasons = {};
+    if (!g.clubTitles || typeof g.clubTitles !== 'object') g.clubTitles = {};
+    if (!g.clubNames || typeof g.clubNames !== 'object') g.clubNames = {};
+    if (!Array.isArray(g.retiredJerseys)) g.retiredJerseys = [];
     // 계약 기간 필드가 없는 예전 세이브: 프로면 남은 계약을 새로 잡아 준다
     if (g.contractYears == null) g.contractYears = g.stage === 'pro' ? rnd(1, 3) : 0;
     // 병역 상태가 없는 예전 세이브: 여자부·외국 국적은 해당 없음, 29세 이상 남자는 군필로 본다
@@ -3847,6 +4012,7 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
     season: { m: 0, w: 0, pts: 0, titles: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null },
     career: { m: 0, w: 0, l: 0, pts: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, awards: [], peak: 0 },
     trophy: { cup: 0, league: 0, intl: 0 },
+    clubSeasons: {}, clubTitles: {}, clubNames: {}, retiredJerseys: [],
     national: false, nationalGames: 0,
     intlCareer: { games: 0, medals: {}, comps: [] }, intlTour: null, intlQueue: [], intlYear: 0,
     draft: null, pending: [], transferYear: 0,
@@ -4139,6 +4305,7 @@ function endOfYear() {
       pushPending({ type: 'colchoice' });
     }
   } else {
+    countClubSeason();
     const rr = retireReason();
     const rel = !rr ? releaseReason(perf) : null;
     if (rr) {
@@ -4902,6 +5069,8 @@ function veteranOffers() {
 
 function retireNow(note) {
   G.retireNote = note || '';
+  /* 은퇴 확정 전에 구단 레전드 조건을 따져 영구 결번을 지정한다 */
+  if (G.stage !== 'retired') grantRetiredJerseys();
   G.stage = 'retired';
   G.pending = [];
   save();
@@ -4929,7 +5098,31 @@ function contractUpdate(perf, summary) {
 
 function addAward(name) {
   const where = G.stage === 'hs' ? '고' + G.yearIndex : G.stage === 'college' ? '대학 ' + G.colYear + '년차' : '프로 ' + G.proYear + '년차';
-  G.career.awards.push({ name: name, where: where, year: seasonYear() });
+  /* 어느 구단에서 받은 상인지 — 은퇴 뒤 구단 레전드(영구 결번) 판정에 쓴다 */
+  const team = (G.stage === 'pro' && G.team && G.team.name) ? G.team.name : '';
+  G.career.awards.push({ name: name, where: where, year: seasonYear(), team: team });
+}
+
+/* 이번 시즌을 뛴 구단 집계 — 시즌 결산(프로) 때 한 번씩 센다 */
+function countClubSeason() {
+  if (!G || !G.team || !G.team.name) return;
+  if (!G.clubSeasons) G.clubSeasons = {};
+  if (!G.clubNames) G.clubNames = {};
+  const k = clubKey(G.team.name);
+  if (!k) return;
+  G.clubSeasons[k] = (G.clubSeasons[k] || 0) + 1;
+  G.clubNames[k] = G.team.name;
+}
+
+/* 이 구단에서 우승을 추가 — 같은 구단의 리그 우승 횟수를 센다 */
+function addClubTitle() {
+  if (!G || !G.team || !G.team.name) return;
+  if (!G.clubTitles) G.clubTitles = {};
+  if (!G.clubNames) G.clubNames = {};
+  const k = clubKey(G.team.name);
+  if (!k) return;
+  G.clubTitles[k] = (G.clubTitles[k] || 0) + 1;
+  G.clubNames[k] = G.team.name;
 }
 
 /* 매 시즌 국가대표 발탁 — 그 해에 열리는 현실 국제대회 일정을 함께 보여 준다 */
@@ -5105,6 +5298,7 @@ function render() {
   if (UI.screen === 'match') return;
   if (!G) { app.innerHTML = createHTML(); bindCreate(); return; }
   if (G.stage === 'retired') { app.innerHTML = retireHTML(); bindRetire(); return; }
+  guardRetiredNumber();
   if (G.pending.length) { renderPending(); return; }
   if (UI.screen === 'league' && G.season && G.season.lg) { app.innerHTML = leagueHTML(); bindLeague(); return; }
   app.innerHTML = hubHTML();
@@ -5493,7 +5687,7 @@ function hubHTML() {
 
     '<div class="idcard">' +
     '<div class="id-top">' +
-    '<div class="jersey" title="등번호"><span class="jno">No.</span><span class="jn">' + jerseyNo() + '</span></div>' +
+    '<div class="jersey" id="jersey-badge" title="등번호 · 탭해서 변경"><span class="jno">No.</span><span class="jn">' + jerseyNo() + '</span></div>' +
     '<div class="who">' +
     '<div class="pname">' + esc(G.name) + '</div>' +
     '<div class="badges"><span class="badge pos">' + p.code + '</span>' +
@@ -5669,6 +5863,8 @@ function nextOppName() {
 }
 
 function bindHub() {
+  const jb = $('#jersey-badge');
+  if (jb) { jb.style.cursor = 'pointer'; jb.onclick = openJerseySheet; }
   $$('[data-act]').forEach(b => {
     b.onclick = () => {
       if (b.disabled || UI.busy) return;
@@ -7192,6 +7388,7 @@ function applyMatchResult(win) {
       if (kind === 'col-cup') { G.season.titles++; addAward(colCupName() + ' 우승'); rows.push(row('트로피', colCupName() + ' 우승', 'gold')); }
       if (kind === 'pro-playoff') {
         G.trophy.league++; G.season.titles++;
+        addClubTitle();
         addAward(isSemi() ? '실업 챔피언' : 'V-리그 챔피언');
         rows.push(row('트로피', (isSemi() ? '실업' : 'V-리그') + ' 우승', 'gold'));
       }
@@ -8718,6 +8915,7 @@ function teamFlow() {
 function retireHTML() {
   const c = G.career;
   const grade = careerGrade();
+  const rjs = Array.isArray(G.retiredJerseys) ? G.retiredJerseys : [];
   const mvp = c.awards.filter(a => a.name === 'MVP').length;
   const b7 = c.awards.filter(a => a.name === '베스트7').length;
   const titles = G.trophy.cup + G.trophy.league + G.trophy.intl;
@@ -8751,6 +8949,13 @@ function retireHTML() {
         : '')) +
     row('최고 종합 능력', Math.round(c.peak)) +
     '</div></div>' +
+    (rjs.length
+      ? '<div class="tcard" style="margin-top:12px"><div class="th"><div class="tname">🎖️ 영구 결번</div>' +
+        '<div class="tsub">구단이 당신의 등번호를 영구 결번으로 지정했습니다</div></div><div class="tb">' +
+        rjs.map(r => row(esc(r.club), 'No.' + r.no + ' 영구 결번' +
+          (r.seasons ? ' · ' + r.seasons + '시즌' : '') + (r.titles ? ' · 우승 ' + r.titles + '회' : ''), 'gold')).join('') +
+        '</div></div>'
+      : '') +
     (awards ? '<div class="shelf" style="margin-top:12px">' + awards + '</div>' : '') +
     '<div style="margin-top:20px">' +
     '<button class="btn primary" id="retire-share-btn" type="button" style="margin-bottom:10px">📤 내 커리어 카드 공유하기</button>' +
@@ -8780,13 +8985,15 @@ function careerShareText() {
     ? ('리시브 ' + (c.rcvOk || 0).toLocaleString('ko-KR') + ' · 디그 ' + (c.dig || 0).toLocaleString('ko-KR'))
     : ('통산 ' + (c.pts || 0).toLocaleString('ko-KR') + '득점');
   const flow = collectTeamHistory(G).join(' → ');
+  const rjs = (Array.isArray(G.retiredJerseys) ? G.retiredJerseys : []).map(r => '🎖️ ' + r.club + ' No.' + r.no + ' 영구 결번');
   return [
     '🏐 [배구선수 키우기] ' + (G.prodigy ? '🌟 레전드 재능 · ' : '') + G.name + ' (No.' + jerseyNo() + ' · ' + POS[G.pos].name + ')',
     curNat().flag + ' ' + curNat().name + ' · ' + (G.gender === 'F' ? '여자부' : '남자부') + ' · ' + physText() + ' · 만 ' + G.age + '세',
     '소속 이력: ' + flow,
     '최고 OVR ' + peak + ' · ' + rec + ' · ' + statLine + ' · 우승 ' + titles + '회 · MVP ' + mvp + '회',
+  ].concat(rjs).concat([
     '👉 나도 키워보기: https://volleyball-sim-slva.vercel.app'
-  ].join('\n');
+  ]).join('\n');
 }
 
 function drawCareerCardPNG() {
@@ -8847,9 +9054,18 @@ function drawCareerCardPNG() {
   ctx.font = '600 17px sans-serif';
   ctx.fillText(flow.length > 52 ? flow.slice(0, 50) + '…' : flow, 40, 314);
 
+  /* 영구 결번 — 구단이 등번호를 걸어 둔 선수면 카드에 금색으로 남긴다 */
+  const rjs = Array.isArray(G.retiredJerseys) ? G.retiredJerseys : [];
+  if (rjs.length) {
+    const rt = '🎖️ ' + rjs.map(r => r.club + ' No.' + r.no).join(' · ') + ' 영구 결번';
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText(rt.length > 56 ? rt.slice(0, 54) + '…' : rt, 40, 344);
+  }
+
   ctx.fillStyle = '#60a5fa';
   ctx.font = 'bold 17px sans-serif';
-  ctx.fillText('https://volleyball-sim-slva.vercel.app', 40, 368);
+  ctx.fillText('https://volleyball-sim-slva.vercel.app', 40, rjs.length ? 382 : 368);
 
   return cv.toDataURL('image/png');
 }
@@ -9594,7 +9810,8 @@ function hofCalc(g, fallbackKey) {
       weight: g.weight || null,
       no: g.number || g.jersey || null,
       hand: g.hand === 'L' ? 'L' : 'R',
-      draft: g.draft || ''
+      draft: g.draft || '',
+      retiredJerseys: (Array.isArray(g.retiredJerseys) ? g.retiredJerseys : []).map(r => ({ club: r.club || '', no: Number(r.no) || 0 })).filter(r => r.club && r.no)
     }
   };
 }
@@ -9767,6 +9984,13 @@ function openHofCardModal(r, rk) {
     '<div class="hof-card-lbl">' + (en ? 'TEAMS' : '소속팀 이력') + '</div>' +
     '<div class="hof-card-flow">' + teamsHTML + '</div>' +
     '</div>' +
+    (Array.isArray(s.retiredJerseys) && s.retiredJerseys.length
+      ? '<div class="hof-card-sec">' +
+        '<div class="hof-card-lbl">' + (en ? 'RETIRED JERSEY' : '영구 결번') + '</div>' +
+        '<div class="hof-card-chips">' + s.retiredJerseys.map(rj =>
+          '<span class="hof-card-chip">🎖️ ' + esc(rj.club) + ' No.' + rj.no + (en ? ' retired' : ' 영구 결번') + '</span>').join('') + '</div>' +
+        '</div>'
+      : '') +
     '<div class="hof-card-sec">' +
     '<div class="hof-card-lbl">' + (en ? 'CAREER STATS' : '통산 기록') + '</div>' +
     '<div class="hof-card-grid">' +
