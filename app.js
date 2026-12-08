@@ -3581,7 +3581,7 @@ function retiredNoRegister(club, entry) {
   const all = retnoAll();
   const arr = Array.isArray(all[k]) ? all[k] : [];
   if (!arr.some(x => Number(x.no) === Number(entry.no))) {
-    arr.push({ no: Number(entry.no), name: entry.name || '', year: entry.year || seasonYear(), key: entry.key || '' });
+    arr.push({ no: Number(entry.no), name: entry.name || '', year: entry.year || (G ? seasonYear() : ''), key: entry.key || '' });
   }
   all[k] = arr.slice(-30);
   retnoSetAll(all);
@@ -3599,32 +3599,38 @@ function freeJerseyNumber(club, pos) {
 }
 
 /* 그 구단에서 받은 MVP·베스트7 수상 횟수 */
-function clubHonorCount(club) {
+function clubHonorCount(club, p) {
+  const self = p || G;
   const k = clubKey(club);
   if (!k) return 0;
-  return ((G && G.career && G.career.awards) || []).filter(a =>
+  return ((self && self.career && self.career.awards) || []).filter(a =>
     a && a.team && clubKey(a.team) === k && (a.name === 'MVP' || a.name === '베스트7')).length;
 }
 
 /* 은퇴 판정 — 구단 레전드 조건을 만족한 구단의 등번호를 영구 결번으로 지정한다.
    ① 한 구단 4시즌 이상 + (리그 우승 1회 이상 또는 MVP/베스트7 1회 이상)
    ② 한 구단 6시즌 이상 + 커리어 최고 OVR 85 이상
-   여러 구단이 조건을 넘기면 기여도(시즌 수·우승) 순으로 최대 2곳. */
-function legacyClubs() {
-  const peak = Math.round(Math.max(((G && G.career && G.career.peak) || 0), G ? overall() : 0));
-  const seasonsMap = (G && G.clubSeasons) || {};
-  const titlesMap = (G && G.clubTitles) || {};
-  const names = (G && G.clubNames) || {};
+   여러 구단이 조건을 넘기면 기여도(시즌 수·우승) 순으로 최대 2곳.
+   p 를 넘기면 그 세이브 객체로 판정한다(불러오기 마이그레이션용). */
+function legacyClubs(p) {
+  const self = p || G;
+  if (!self) return [];
+  const peak = Math.round(Math.max(((self.career && self.career.peak) || 0), p ? 0 : overall()));
+  const seasonsMap = self.clubSeasons || {};
+  const titlesMap = self.clubTitles || {};
+  const names = self.clubNames || {};
+  const no = normNumber(self.number) || normNumber(self.jersey) || posDefaultNo(self.pos);
+  const year = (self.stage === 'pro' || self.stage === 'retired') ? ((self.proStartYear || 2030) + Math.max(0, (self.proYear || 1) - 1)) : 0;
   const out = [];
   Object.keys(seasonsMap).forEach(k => {
     const seasons = seasonsMap[k] || 0;
     if (!seasons) return;
     const titles = titlesMap[k] || 0;
     const club = names[k] || k;
-    const honors = clubHonorCount(club);
+    const honors = clubHonorCount(club, self);
     const legend = (seasons >= 4 && (titles >= 1 || honors >= 1)) || (seasons >= 6 && peak >= 85);
     if (!legend) return;
-    out.push({ club: club, key: k, no: jerseyNo(), seasons: seasons, titles: titles, honors: honors, peak: peak, year: seasonYear(), name: (G && G.name) || '' });
+    out.push({ club: club, key: k, no: no, seasons: seasons, titles: titles, honors: honors, peak: peak, year: year, name: (self.name) || '' });
   });
   out.sort((a, b) => (b.seasons - a.seasons) || (b.titles - a.titles) || (b.honors - a.honors));
   return out.slice(0, 2);
@@ -3881,6 +3887,24 @@ function load() {
       migrated = true;
     }
     // 마이그레이션 결과를 바로 저장해 두어 다시 열어도 같은 상태가 유지된다
+    /* 구단별 시즌 집계가 없던 예전 세이브 — 지금 구단에서 보낸 프로 시즌 전체로 채워
+       이미 오래 뛴 선수도 은퇴할 때 영구 결번 판정을 받을 수 있게 한다 */
+    if (g.stage !== 'hs' && g.stage !== 'college' && (g.proYear || 0) > 0 && g.team && g.team.name) {
+      if (!Object.keys(g.clubSeasons || {}).length) {
+        const k = normTeamLabel(g.team.name);
+        if (k) {
+          g.clubSeasons[k] = g.proYear;
+          g.clubNames[k] = g.team.name;
+          if (g.trophy && g.trophy.league && !g.clubTitles[k]) g.clubTitles[k] = g.trophy.league;
+          migrated = true;
+        }
+      }
+    }
+    /* 이미 은퇴한 세이브 — 영구 결번 기록이 없으면 조건을 따져 한 번 채워 준다 */
+    if (g.stage === 'retired' && (!Array.isArray(g.retiredJerseys) || !g.retiredJerseys.length)) {
+      const list = legacyClubs(g);
+      if (list.length) { g.retiredJerseys = list; list.forEach(r => retiredNoRegister(r.club, r)); migrated = true; }
+    }
     if (migrated) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(g)); } catch (e2) { } }
     return g;
   } catch (e) { return null; }
