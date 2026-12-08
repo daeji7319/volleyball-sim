@@ -2105,6 +2105,129 @@ const LEAGUES = {
       { name: '스탈 미엘레츠', short: '미엘레츠', rating: 74 },
       { name: 'E.Leclerc 라돔', short: '라돔', rating: 73 }
     ]
+  },
+
+  /* ---------------- 하부 리그 (2부·세미프로) ----------------
+     V-리그 외국인 선수 기준에 못 미치는 선수가 뛰는 무대. 컵대회는 없다. */
+  JPN2: {
+    key: 'JPN2', name: 'V.LEAGUE 2', nameF: 'V.LEAGUE 2 여자부', country: '일본', cur: 'JPY', sym: '¥', rate: 9.2, flag: '🇯🇵',
+    sal: [6000000, 16000000],
+    teams: [
+      { name: '후지쓰 가와사키 레드스피릿츠', short: '가와사키', rating: 68 },
+      { name: '쓰쿠바 유나이티드 선가이아', short: '쓰쿠바2', rating: 66 },
+      { name: '사이타마 아자레아', short: '아자레아', rating: 64 },
+      { name: '나가노 GaRons', short: '나가노2', rating: 62 },
+      { name: '긴덴 트리니티 브리츠', short: '긴덴', rating: 60 },
+      { name: '도요타 자동차 선호크스', short: '도요타2', rating: 59 }
+    ],
+    teamsF: [
+      { name: '브레스 하마마츠', short: '하마마츠', rating: 68 },
+      { name: 'JA기후 리오레나', short: '기후', rating: 66 },
+      { name: '리가레 센다이', short: '센다이', rating: 64 },
+      { name: '포레스트리브스 구마모토', short: '구마모토2', rating: 62 },
+      { name: '아이치 도요타 자동차', short: '아이치2', rating: 60 },
+      { name: '하타 시티 클럽', short: '하타', rating: 58 }
+    ]
+  },
+  ITA2: {
+    key: 'ITA2', name: '세리에 A2', nameF: '세리에 A2 W', country: '이탈리아', cur: 'EUR', sym: '€', rate: 1450, flag: '🇮🇹',
+    sal: [30000, 90000],
+    teams: [
+      { name: '엠마 빌라스 시에나', short: '시에나', rating: 69 },
+      { name: '콘사르 라벤나', short: '라벤나', rating: 67 },
+      { name: '풀 리베르타스 칸투', short: '칸투', rating: 65 },
+      { name: '비덱스 그로타촐리나', short: '그로타', rating: 63 },
+      { name: 'BCC 카스텔라나', short: '카스텔라나', rating: 61 },
+      { name: '코나드 레조 에밀리아', short: '레조', rating: 60 }
+    ],
+    teamsF: [
+      { name: '로마 발리 클럽', short: '로마2', rating: 69 },
+      { name: 'CBF 발두치 마체라타', short: '마체라타', rating: 67 },
+      { name: '오마그 MT 산조반니', short: '산조반니', rating: 65 },
+      { name: '푸투라 조바니 부스토', short: '부스토2', rating: 63 },
+      { name: '발리 아르시치오', short: '아르시치오', rating: 61 },
+      { name: '테오도라 라벤나', short: '라벤나2', rating: 59 }
+    ]
+  },
+  TUR2: {
+    key: 'TUR2', name: '1. 리그', nameF: '1. 리그 여자부', country: '튀르키예', cur: 'EUR', sym: '€', rate: 1450, flag: '🇹🇷',
+    sal: [25000, 70000],
+    teams: [
+      { name: '아크사라이 벨레디예', short: '아크사라이', rating: 67 },
+      { name: '카이세리 에르지예스', short: '카이세리', rating: 65 },
+      { name: '토카트 벨레디예', short: '토카트', rating: 63 },
+      { name: '발리케시르 벨레디예', short: '발리케시르', rating: 61 },
+      { name: '삼순 벨레디예', short: '삼순', rating: 59 },
+      { name: '하타이 스포르', short: '하타이', rating: 58 }
+    ],
+    teamsF: [
+      { name: '사카르야 벨레디예', short: '사카르야', rating: 67 },
+      { name: '아드야만 벨레디예', short: '아드야만', rating: 65 },
+      { name: '니산타시 벨레디예', short: '니산타시', rating: 63 },
+      { name: '볼루 벨레디예', short: '볼루', rating: 61 },
+      { name: '메르신 벨레디예', short: '메르신', rating: 59 },
+      { name: '이스탄불 안다이돌루', short: '안다이돌루', rating: 58 }
+    ]
+  },
+  POL2: {
+    key: 'POL2', name: '1. 리가', nameF: '1. 리가 여자부', country: '폴란드', cur: 'EUR', sym: '€', rate: 1450, flag: '🇵🇱',
+    sal: [20000, 60000],
+    teams: [
+      { name: 'GKS 카토비체', short: '카토비체', rating: 66 },
+      { name: 'MKS 베드진', short: '베드진', rating: 64 },
+      { name: 'AZS 니사', short: '니사', rating: 62 },
+      { name: '아비아 시비드니크', short: '시비드니크', rating: 60 },
+      { name: 'KKS 코잘리니에', short: '코잘리니에', rating: 59 },
+      { name: '레기아 자모시치', short: '자모시치', rating: 58 }
+    ],
+    teamsF: [
+      { name: 'MKS 사노크', short: '사노크', rating: 66 },
+      { name: '비스와 바르샤바', short: '비스와', rating: 64 },
+      { name: '요르다누프 발리', short: '요르다누프', rating: 62 },
+      { name: 'SMS 비엘라니', short: '비엘라니', rating: 60 },
+      { name: 'KS 미엘레츠', short: '미엘레츠2', rating: 59 },
+      { name: '해트 토룬', short: '토룬', rating: 58 }
+    ]
+  },
+  BRA: {
+    key: 'BRA', name: '슈퍼리가 B', nameF: '슈퍼리가 B 여자부', country: '브라질', cur: 'BRL', sym: 'R$', rate: 270, flag: '🇧🇷',
+    sal: [60000, 180000],
+    teams: [
+      { name: '아메리카 미네이루', short: '아메리카', rating: 68 },
+      { name: '파라나 배구', short: '파라나', rating: 66 },
+      { name: '주벤투스 배구', short: '주벤투스', rating: 64 },
+      { name: '산타 카타리나', short: '산타카타리나', rating: 62 },
+      { name: '브라질레이아 볼리', short: '브라질레이아', rating: 60 },
+      { name: '세르지페 배구', short: '세르지페', rating: 58 }
+    ],
+    teamsF: [
+      { name: '레크레이오 바루에리', short: '바루에리', rating: 68 },
+      { name: '피녜이루스 유스', short: '피녜이루스', rating: 66 },
+      { name: '아벨 브라가', short: '아벨', rating: 64 },
+      { name: '세시 리우 B', short: '세시B', rating: 62 },
+      { name: '마링가 볼리', short: '마링가', rating: 60 },
+      { name: '폴리스 포르투', short: '포르투', rating: 58 }
+    ]
+  },
+  USA: {
+    key: 'USA', name: 'US 프로·세미프로', nameF: 'US 프로·세미프로 여자부', country: '미국', cur: 'USD', sym: '$', rate: 1460, flag: '🇺🇸',
+    sal: [30000, 90000],
+    teams: [
+      { name: '오렌지 카운티 볼리', short: '오렌지', rating: 68 },
+      { name: '애틀랜타 스파이크', short: '애틀랜타', rating: 66 },
+      { name: '시카고 블레이즈', short: '시카고', rating: 64 },
+      { name: '뉴욕 임팩트', short: '뉴욕', rating: 62 },
+      { name: '텍사스 배구 아카데미', short: '텍사스A', rating: 60 },
+      { name: '하와이 레인보우', short: '하와이', rating: 58 }
+    ],
+    teamsF: [
+      { name: '오렌지 카운티 볼리 W', short: '오렌지W', rating: 68 },
+      { name: '해밀턴 스파이크스', short: '해밀턴', rating: 66 },
+      { name: '시카고 블레이즈 W', short: '시카고W', rating: 64 },
+      { name: '그랜드 래피즈 라이즈', short: '래피즈', rating: 62 },
+      { name: '샌디에이고 스팅', short: '샌디에이고', rating: 60 },
+      { name: '콜럼버스 플라이어스', short: '콜럼버스', rating: 58 }
+    ]
   }
 };
 
@@ -2141,7 +2264,15 @@ function curNat() {
 function natBadge(code) { const n = natInfo(code); return n.flag + ' ' + n.name; }
 /* 국기만 — letter-spacing이 큰 제목·칩에서도 깃발 모양이 유지되도록 별도 span으로 감싼다 */
 function flagHTML(code) { return '<span class="flag">' + natInfo(code).flag + '</span>'; }
-function isHomeLeague(key) { const h = curNat().home; return !!h && h === key; }
+function isHomeLeague(key) {
+  const n = curNat();
+  if (n.home && n.home === key) return true;
+  const lo = natLowerKey(n.code);
+  return !!lo && lo === key;
+}
+/* 자국 하부 리그(2부·세미프로) — 자국 1부 리그가 없는 미국·브라질도 여기가 자국 무대다 */
+const NAT_LOWER = { KR: null, JP: 'JPN2', IT: 'ITA2', PL: 'POL2', TR: 'TUR2', US: 'USA', BR: 'BRA' };
+function natLowerKey(code) { return NAT_LOWER[(code || curNat().code)] || null; }
 /* V-리그에서 외국 국적 선수가 부르는 신분 — 일본 남자부는 아시아쿼터 */
 function krForeignLabel(gender) {
   const g = (gender != null ? gender : curGender());
@@ -2828,7 +2959,7 @@ function recordPostGame(win, mySets, oppSets) {
     out.seriesDone = true; out.seriesWon = true; r.done = true;
     out.title = awardSeries(r);
     po.idx++;
-    if (G.stage === 'pro' && isOverseas() && r.name === '리그 결승' && !po.cupAdded) {
+    if (G.stage === 'pro' && isOverseas() && r.name === '리그 결승' && !po.cupAdded && leagueOf() && leagueOf().cup) {
       po.cupAdded = true;
       const L = leagueOf();
       const co = (curGender() === 'F' ? L.cupOppF : L.cupOpp) || { name: '트렌티노 발리', short: '트렌티노', rating: 87 };
@@ -3443,6 +3574,10 @@ function collectTeamHistory(g) {
 }
 
 function save() {
+  if (G && G.stats && isSpecialMaxName(G.name)) {
+    Object.keys(G.stats).forEach(k => { G.stats[k] = 99; });   // '김도연' 능력치 고정
+    G.prodigy = true;
+  }
   if (G && G.team && G.team.name) {
     if (!Array.isArray(G.teamHistory) || !G.teamHistory.length) {
       G.teamHistory = collectTeamHistory(G);
@@ -3537,6 +3672,12 @@ function load() {
     }
     if (g.lastSeason === undefined) g.lastSeason = null;   // 직전 시즌 성적 → 다음 시즌 성장 계수
     if (g.aging === undefined) g.aging = null;
+    if (g.kovoYears == null) g.kovoYears = 0;              // V-리그 외국인 연차(연봉 1년차/2년차)
+    if (g.stats && isSpecialMaxName(g.name)) {
+      Object.keys(g.stats).forEach(k => { g.stats[k] = 99; });
+      g.prodigy = true;
+      migrated = true;
+    }
     // older saves: 실업 무대인데 가상 구단이나 V-리그 프로 구단이 들어간 경우 -> 실제 실업팀
     if (g.stage === 'semi') { g.stage = 'pro'; migrated = true; }
     const semiSave = g.stage === 'pro' && g.team &&
@@ -3604,6 +3745,11 @@ const PHYS_RANGES = {
   }
 };
 const NAT_H_OFFSET = { KR: 0, JP: -2, BR: 3, TR: 4, IT: 4, US: 4, PL: 5 };
+
+/* 사용자 지정 특별 선수 — '김도연'은 생성될 때마다 능력치가 최고치(99)로 고정되고
+   노쇠화·병역·성장으로 능력치가 흔들리지 않으며, 명예의 전당에서도 1위를 지킨다. */
+const SPECIAL_MAX_NAME = '김도연';
+function isSpecialMaxName(name) { return String(name || '').trim() === SPECIAL_MAX_NAME; }
 
 function rollPhysique(posKey, gender, natCode, isProdigy) {
   const g = gender === 'F' ? 'F' : 'M';
@@ -3678,10 +3824,13 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
     stats.stamina = clamp(stats.stamina + 1, 1, GROW_CAP);
     stats.receive = clamp(stats.receive + 1, 1, GROW_CAP);
   }
+  /* '김도연' — 키·몸무게·손잡이 보정까지 모두 끝난 뒤 능력치를 99로 고정한다 */
+  const specialMax = isSpecialMaxName(name);
+  if (specialMax) Object.keys(stats).forEach(k => { stats[k] = 99; });
   return {
     v: 4, created: Date.now(),
     name: name, pos: posKey, hand: hand, gender: g, nationality: nat, number: nom, jersey: nom, sitGame: false,
-    height: phys.height, weight: phys.weight, prodigy: isProdigy,
+    height: phys.height, weight: phys.weight, prodigy: isProdigy || specialMax,
     age: 16, stage: 'hs', yearIndex: 1, colYear: 0, proYear: 0, turn: 0,
     hsSchool: hsTeamByShort(school, g, nat).short, proStartYear: 0,
     stats: stats,
@@ -3689,6 +3838,7 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
     team: hsTeamByShort(school, g, nat),
     teamHistory: [hsTeamByShort(school, g, nat).name],
     salary: 0, assets: 0, maxSalary: 0, popularity: 6, adapt: 100, contractYears: 0,
+    kovoYears: 0,
     nextFA: 0, military: (nat === 'KR' && g !== 'F') ? 'unserved' : 'na', militaryLeft: 0, sangmuPrev: null,
     season: { m: 0, w: 0, pts: 0, titles: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, prep: { train: 0, rest: 0, media: 0 }, lg: null, po: null },
     career: { m: 0, w: 0, l: 0, pts: 0, rcv: 0, rcvOk: 0, rcvErr: 0, dig: 0, digTry: 0, setTry: 0, setOk: 0, awards: [], peak: 0 },
@@ -3887,6 +4037,8 @@ function endOfYear() {
     earned = salaryKRW();
     G.assets += earned;
     if (earned > G.maxSalary) G.maxSalary = earned;
+    /* V-리그에서 한 시즌을 마치면 외국인 선수 연차가 쌓인다 — 다음 계약은 2년차 연봉 상한 */
+    if (G.team && G.team.leagueKey === 'KR' && curNat().code !== 'KR') G.kovoYears = (G.kovoYears || 0) + 1;
   }
 
   const awards = [];
@@ -4054,6 +4206,7 @@ const DECLINE_AGE = 38;
 
 /* 시즌 결산 시 호출 — 신체 스탯은 크게, 수비·토스/멘탈은 완만하게 하락 */
 function applyAging(age) {
+  if (isSpecialMaxName(G && G.name)) return null;   // '김도연'은 노쇠화하지 않는다
   const f = agingFactor(age);
   if (!f) return null;
   const decline = age >= DECLINE_AGE;                 // 급격한 노쇠화 구간
@@ -4149,6 +4302,89 @@ function faYears(age, slot) {
   return clamp(rnd(2, 4) - (slot >= 3 ? 1 : 0), 1, 4);
 }
 
+/* -------------------- KOVO 외국인 선수 제도 (2025-26 기준) ---------------- */
+/* V-리그 외국인 선수는 구단이 아무나 영입할 수 없다. KOVO 외국인 트라이아웃과
+   드래프트를 거쳐 지명받아야 하고, 연봉 상한과 1년 계약이 정해져 있다.
+   직전 시즌 V-리그에서 뛴 선수는 원소속 구단의 우선지명 재계약으로 트라이아웃을 면제받는다. */
+const KR_IMPORT_GATE = 72;   // V-리그 외국인 선수 지명 기준
+const KR_ASIA_GATE = 66;     // 아시아쿼터 지명 기준
+/* [1년차, 2년차 이상] 연봉 상한(USD) */
+const KOVO_USD = {
+  M: { nonAsia: [400000, 550000], asia: [100000, 120000] },
+  F: { nonAsia: [250000, 300000], asia: [120000, 150000] }
+};
+const KOVO_RATE = 1460;      // 1달러 ≈ 1,460원
+function isAsiaQuota(gender) {
+  const g = (gender != null ? gender : curGender());
+  return curNat().code === 'JP' && g !== 'F';
+}
+function krImportGate() { return isAsiaQuota() ? KR_ASIA_GATE : KR_IMPORT_GATE; }
+function kovoTier() {
+  const g = curGender() === 'F' ? 'F' : 'M';
+  const asia = isAsiaQuota();
+  const tbl = KOVO_USD[g][asia ? 'asia' : 'nonAsia'];
+  const year = (G.kovoYears || 0) >= 1 ? 1 : 0;
+  const usd = tbl[year];
+  return { usd: usd, year: year + 1, asia: asia, krw: Math.round(usd * KOVO_RATE / 1000000) * 1000000 };
+}
+function kovoTierText() {
+  const t = kovoTier();
+  return (t.asia ? '아시아쿼터' : '외국인 선수') + ' ' + t.year + '년차 · $' + t.usd.toLocaleString('en-US') + ' · 1년 계약';
+}
+function kovoTierShort() {
+  const t = kovoTier();
+  return '$' + t.usd.toLocaleString('en-US') + ' · 1년';
+}
+/* 원소속 구단이 재계약을 원하는가 — 지난 시즌 V-리그에서 뛴 선수에게 주는 우선지명권 */
+function kovoResignWanted(ov, perf) {
+  if (ov < krImportGate()) return false;
+  if ((G.age || 0) > 37) return false;
+  if (clamp(perf, 0, 1) < 0.30) return false;
+  const tl = (G.team && G.team.rating) || 72;
+  return ov + 3 >= tl;      // 구단 수준에 크게 못 미치면(기량 하락) 재계약하지 않는다
+}
+function kovoResignOffer() {
+  const t = kovoTier();
+  return {
+    kind: 'koresign', team: G.team, leagueLabel: krForeignLabel() + ' · 원소속 우선지명',
+    country: '대한민국', leagueKey: 'KR', cur: 'KRW', salary: t.krw, years: 1,
+    tierText: '트라이아웃 면제 · ' + kovoTierText()
+  };
+}
+function kovoTryoutEntry() {
+  const t = kovoTier();
+  return {
+    kind: 'tryout', team: { name: 'KOVO 외국인 트라이아웃', short: '트라이아웃', rating: 0 },
+    leagueLabel: '대한민국 · ' + krForeignLabel(), country: '대한민국', leagueKey: 'KR', cur: 'KRW',
+    salary: t.krw, years: 1, tierText: '지명 시 · ' + kovoTierText()
+  };
+}
+/* V-리그 기준에 못 미치는 선수가 받는 자국·해외 하부리그 오퍼 */
+function lowerTierOffers(ov, perf) {
+  const first = natLowerKey();
+  const order = [];
+  if (first && LEAGUES[first]) order.push(first);
+  ['ITA2', 'TUR2', 'JPN2', 'POL2', 'BRA', 'USA'].forEach(k => { if (order.indexOf(k) < 0) order.push(k); });
+  const out = [];
+  const n = ov >= 62 ? 2 : 1;
+  order.slice(0, n).forEach(key => {
+    const L = LEAGUES[key];
+    if (!L) return;
+    const teams = leagueTeamsOf(L).slice().sort((a, b) => Math.abs(a.rating - ov) - Math.abs(b.rating - ov));
+    const team = teams[0];
+    if (!team) return;
+    const t = clamp((ov - 50) / 24, 0, 1);
+    const raw = L.sal[0] + (L.sal[1] - L.sal[0]) * t;
+    out.push({
+      kind: 'ovs', team: team, leagueLabel: leagueNameOf(L) + ' · ' + L.country,
+      teamObj: { name: team.name, short: team.short, rating: team.rating, country: L.country, leagueKey: L.key, league: leagueNameOf(L) },
+      country: L.country, leagueKey: L.key, cur: L.cur,
+      salary: Math.round(raw / 10000) * 10000, years: faYears(G.age, 0), adapt: isHomeLeague(L.key) ? 100 : 30, lower: true
+    });
+  });
+  return out;
+}
+
 function faOffers() {
   const ov = overall();
   const perf = clamp(G.lastPerf || 0, 0, 1);
@@ -4176,18 +4412,15 @@ function faOffers() {
       });
     }
   } else {
-    /* 외국 국적 선수 — V-리그는 외국인 선수(아시아쿼터 포함) 신분으로 한 곳이 부른다 */
-    if (ov >= 68 && age <= 36 && G.team.leagueKey !== 'KR') {
-      const pool = poolOf('pro').filter(t => t.name !== G.team.name).sort((a, b) => Math.abs(a.rating - ov) - Math.abs(b.rating - ov));
-      const t = pool[0];
-      if (t) {
-        const k = clamp((ov - 64) / 28, 0, 1);
-        out.push({
-          kind: 'pro', team: t, leagueLabel: krForeignLabel(), country: '대한민국', leagueKey: 'KR', cur: 'KRW',
-          salary: Math.round((120000000 + 230000000 * k) / 1000000) * 1000000, years: 1
-        });
-      }
-    }
+    /* 외국 국적 선수 — V-리그는 KOVO 외국인 트라이아웃·드래프트를 거쳐야 입단한다.
+       직전 시즌 V-리그에서 뛴 선수는 원소속 구단의 우선지명 재계약(트라이아웃 면제)이 가능하다. */
+    const gate = krImportGate();
+    const inKR = G.team.leagueKey === 'KR';
+    const canTry = ov >= gate && age <= 36;
+    if (inKR && kovoResignWanted(ov, perf)) out.push(kovoResignOffer());
+    if (canTry) out.push(kovoTryoutEntry());
+    /* V-리그 기준에 못 미치거나 나이·성적이 떨어지면 자국·해외 하부리그 오퍼만 온다 */
+    if (!canTry || perf < 0.30 || age >= 34) lowerTierOffers(ov, perf).forEach(o => out.push(o));
   }
 
   /* 해외: 한·일 포함 소수의 최상위 에이스만 더 높은 리그 오퍼를 받는다 */
@@ -4237,8 +4470,10 @@ function faOffers() {
     }
   }
 
-  /* 잔류 — 아직 전력감이면 친정팀도 재계약을 제안한다 */
-  const stay = ov >= 56
+  /* 잔류 — 아직 전력감이면 친정팀도 재계약을 제안한다.
+     V-리그 외국인 선수는 우선지명 재계약으로만 잔류할 수 있어 별도로 다룬다. */
+  const krForeignStay = foreign && G.team.leagueKey === 'KR';
+  const stay = (ov >= 56 && !krForeignStay)
     ? ({
       kind: 'stay', team: G.team, leagueLabel: '친정팀 잔류', country: G.team.country || '대한민국', leagueKey: G.team.leagueKey, cur: G.cur || 'KRW',
       salary: (G.cur && G.cur !== 'KRW')
@@ -4265,20 +4500,26 @@ function faHTML(ev) {
   const stay = ev.data && ev.data.stay;
   const list = (stay ? [stay] : []).concat(offers);
   const ov = Math.round(overall());
+  const foreign = curNat().code !== 'KR';
 
   const cards = list.map((o, i) => {
     const isStay = o.kind === 'stay';
+    const isTry = o.kind === 'tryout';
+    const isRe = o.kind === 'koresign';
+    const btn = isTry ? '트라이아웃 참가' : isRe ? '우선지명 재계약' : isStay ? '잔류 계약' : '이적 계약';
     return '<div class="offer" style="margin-bottom:12px">' +
       '<div class="oh"><div class="ol"><span class="lg">' + esc(o.leagueKey) + '</span>' + esc(o.leagueLabel) + '</div>' +
       '<div class="ot">' + esc(o.team.name) + '</div></div>' +
       '<div class="ob">' +
-      '<div class="orow"><span>연봉</span><b style="color:var(--amber)">' + faMoneyText(o) + (o.cur !== 'KRW' && o.cur ? ' <span style="color:var(--muted);font-size:12px">약 ' + wonText(Math.round(o.salary * (LEAGUES[o.leagueKey] ? LEAGUES[o.leagueKey].rate : 1))) + '</span>' : '') + '</b></div>' +
+      '<div class="orow"><span>' + (isTry ? '계약 예정' : '연봉') + '</span><b style="color:var(--amber)">' + faMoneyText(o) + (o.cur !== 'KRW' && o.cur ? ' <span style="color:var(--muted);font-size:12px">약 ' + wonText(Math.round(o.salary * (LEAGUES[o.leagueKey] ? LEAGUES[o.leagueKey].rate : 1))) + '</span>' : '') + '</b></div>' +
       '<div class="orow"><span>계약 기간</span><b>' + o.years + '년</b></div>' +
-      '<div class="orow"><span>팀 레이팅</span><b>' + o.team.rating + '</b></div>' +
+      '<div class="orow"><span>' + (isTry ? '지명 방식' : '팀 레이팅') + '</span><b>' + (isTry ? 'KOVO 드래프트' : o.team.rating) + '</b></div>' +
+      (o.tierText ? '<div class="rrow wrap"><span class="rk">KOVO 규정</span><span class="rv up">' + esc(o.tierText) + '</span></div>' : '') +
       '</div>' +
-      '<div style="padding:0 15px 14px"><button class="btn" data-o="' + i + '">' + (isStay ? '잔류 계약' : '이적 계약') + '</button></div>' +
+      '<div style="padding:0 15px 14px"><button class="btn" data-o="' + i + '">' + btn + '</button></div>' +
       '</div>';
   }).join('');
+  const kovoAny = list.some(o => o.kind === 'tryout' || o.kind === 'koresign');
 
   return '<div class="evscreen">' +
     '<div class="evhead"><div class="evkick">' + seasonYear() + ' FA 시장 · No. ' + jerseyNo() + '</div>' +
@@ -4292,10 +4533,20 @@ function faHTML(ev) {
     '</div>' +
     (list.length
       ? '<div style="margin-top:16px">' + cards + '</div>' +
-        '<div class="hint" style="margin-top:6px">원하는 구단을 고르면 즉시 계약이 성립합니다.</div>'
-      : '<div class="agingbox" style="margin-top:16px">어느 구단도 오퍼를 보내지 않았습니다.<br><b>실업팀에서 다시 기회를 노리거나</b> 현역에서 물러날 수 있습니다.</div>' +
-        '<div style="margin-top:16px"><button class="btn" id="fjsemi">실업팀 입단</button>' +
-        '<button class="btn ghost" id="fretire">현역 은퇴</button></div>') +
+        '<div class="hint" style="margin-top:6px">원하는 구단을 고르면 즉시 계약이 성립합니다.</div>' +
+        (kovoAny
+          ? '<div class="hint" style="margin-top:10px">V-리그 외국인 선수는 <b>연봉 상한과 1년 계약</b>이 정해져 있고, <b>KOVO 외국인 트라이아웃·드래프트</b>에서 지명받아야 합니다.<br>지난 시즌 V-리그에서 뛴 선수는 원소속 구단의 <b>우선지명 재계약</b>으로 트라이아웃을 면제받습니다. 지명을 받지 못하면 이번 시즌 V-리그 무대는 없습니다.</div>'
+          : '') +
+        (foreign && !stay && offers.length
+          ? '<div class="hint" style="margin-top:8px">어느 곳도 고르지 않고 <b>현역에서 물러날 수도</b> 있습니다.</div>' +
+            '<div style="margin-top:10px"><button class="btn ghost" id="fretire">현역 은퇴</button></div>'
+          : '')
+      : '<div class="agingbox" style="margin-top:16px">어느 구단도 오퍼를 보내지 않았습니다.<br>' +
+        (curNat().code === 'KR'
+          ? '<b>실업팀에서 다시 기회를 노리거나</b> 현역에서 물러날 수 있습니다.</div>' +
+            '<div style="margin-top:16px"><button class="btn" id="fjsemi">실업팀 입단</button><button class="btn ghost" id="fretire">현역 은퇴</button></div>'
+          : '자국·해외 하부리그에서 다시 기회를 노리거나 현역에서 물러날 수 있습니다.</div>' +
+            '<div style="margin-top:16px"><button class="btn ghost" id="fretire">현역 은퇴</button></div>')) +
     '</div>';
 }
 
@@ -4306,8 +4557,15 @@ function bindFA(ev) {
   $$('[data-o]').forEach(b => b.onclick = () => {
     const o = list[+b.dataset.o];
     if (!o) return;
+    if (o.kind === 'tryout') {
+      G.pending.shift();
+      pushPending({ type: 'kovoTryout', data: {} });
+      save();
+      render();
+      return;
+    }
     const L = LEAGUES[o.leagueKey];
-    G.team = (o.kind === 'stay')
+    G.team = (o.kind === 'stay' || o.kind === 'koresign')
       ? G.team
       : (L
         ? { name: o.team.name, short: o.team.short, rating: o.team.rating, country: L.country, leagueKey: L.key, league: leagueNameOf(L) }
@@ -4609,18 +4867,18 @@ function veteranOffers() {
         salary: veteranSalary(ov, 'semi')
       });
     }
-  } else if (ov >= 58 && G.age <= 40) {
-    /* 외국 국적 베테랑 — V-리그 외국인 선수 제안 */
-    const pool = poolOf('pro').filter(t => t.name !== G.team.name).sort((a, b) => a.rating - b.rating);
-    const team = pool[0];
-    if (team) {
-      const k = clamp((ov - 60) / 30, 0, 1);
+  } else {
+    /* 외국 국적 베테랑 — V-리그는 기량 기준을 넘어야 KOVO 외국인 트라이아웃 참가 자격이 생긴다.
+       기준에 못 미치면 자국·해외 하부리그 오퍼만 온다. */
+    const gate = krImportGate();
+    if (ov >= gate && G.age <= 40) {
+      const entry = kovoTryoutEntry();
       out.push({
-        kind: 'pro', team: team, leagueLabel: krForeignLabel(),
-        teamObj: { name: team.name, short: team.short, rating: team.rating, country: 'KR', leagueKey: 'KR', league: proLeagueName() },
-        salary: Math.round((120000000 + 230000000 * k) / 1000000) * 1000000
+        kind: 'tryout', team: entry.team, leagueLabel: entry.leagueLabel,
+        teamObj: null, salary: entry.salary, cur: 'KRW', tierText: entry.tierText
       });
     }
+    lowerTierOffers(ov, perf).forEach(o => out.push(o));
   }
   /* 해외 리그 소속이면 같은 리그의 다른 구단 제안도 받는다 */
   if (isOverseas() && G.age <= 42 && perf >= 0.3) {
@@ -4650,6 +4908,11 @@ function retireNow(note) {
 }
 
 function contractUpdate(perf, summary) {
+  /* V-리그 외국인·아시아쿼터는 연봉 상한이 정해진 1년 계약 — 시즌이 끝나도 연봉이 오르지 않는다 */
+  if (curNat().code !== 'KR' && G.team && G.team.leagueKey === 'KR') {
+    if (summary) summary.newSalary = G.salary;
+    return;
+  }
   const L = leagueOf();
   if (G.cur === 'KRW') {
     const factor = 0.92 + perf * 0.5;
@@ -7037,6 +7300,7 @@ function renderPending() {
   if (ev.type === 'retireOffer') { app.innerHTML = retireOfferHTML(ev.data); bindRetireOffer(ev); return; }
   if (ev.type === 'release') { app.innerHTML = releaseHTML(ev.data); bindRelease(ev); return; }
   if (ev.type === 'veteranOffer') { app.innerHTML = veteranOfferHTML(ev.data.offers); bindVeteranOffer(ev); return; }
+  if (ev.type === 'kovoTryout') { app.innerHTML = kovoTryoutHTML(ev); bindKovoTryout(ev); return; }
   if (ev.type === 'retire') {
     const note = (ev.data && ev.data.note) || '';
     G.pending.shift();
@@ -7582,6 +7846,210 @@ function bindDraft(ev) {
     holder.innerHTML = '<button class="btn" id="gosemi">실업팀 입단</button>';
     $('#gosemi').onclick = signSemi;
   }
+}
+
+/* ----- KOVO 외국인 트라이아웃 & 드래프트 (V-리그 입단 관문) ----- */
+/* 트라이아웃 당일의 기량 평가 — 시즌 기량에 직전 시즌 활약·인기도, 당일 컨디션(변동)을 더한다 */
+function kovoTryoutScore() {
+  const ov = overall();
+  const perf = clamp(G.lastPerf || 0, 0, 1);
+  const pop = clamp((G.popularity || 0) / 100, 0, 1);
+  return Math.round((ov + (perf - 0.45) * 9 + pop * 3 + rnd(-3, 3)) * 10) / 10;
+}
+/* 지난 시즌 하위 구단부터 지명한다 — 기량이 높을수록 앞 순번(하위 구단)에서 뽑힌다 */
+function kovoTryoutPick(score) {
+  const gate = krImportGate();
+  if (score < gate) return null;
+  const pool = poolOf('pro').slice().sort((a, b) => a.rating - b.rating);
+  const idx = clamp(Math.floor((score - gate) / 4), 0, pool.length - 1);
+  return { team: pool[idx], order: idx + 1, clubs: pool.length };
+}
+function kovoTestRow(score) {
+  const s = G.stats || {};
+  const spd = Math.round(82 + (s.spike || 60) * 0.38 + (score - overall()) * 1.1);
+  const reach = Math.round(288 + (s.block || 60) * 0.66);
+  const rcv = Math.round(28 + (s.receive || 60) * 0.62);
+  const stm = Math.round(38 + (s.stamina || 60) * 0.56);
+  return { spd: spd, reach: reach, rcv: rcv, stm: stm };
+}
+function kovoGrade(score) {
+  const gate = krImportGate();
+  if (score >= gate + 8) return 'A';
+  if (score >= gate + 2) return 'B';
+  if (score >= gate) return 'C';
+  return 'D';
+}
+function kovoRuleBox() {
+  const t = kovoTier();
+  return '<div class="agingbox" style="margin-top:14px">' +
+    '<b>KOVO 외국인 선수 제도</b> — 트라이아웃은 매년 5월 튀르키예 이스탄불에서 남녀부가 함께 열립니다.<br>' +
+    (t.asia
+      ? '아시아쿼터(일본 남자부) 연봉은 <b>1년차 $' + KOVO_USD.M.asia[0].toLocaleString('en-US') + ' / 2년차부터 $' + KOVO_USD.M.asia[1].toLocaleString('en-US') + '</b>로 정해져 있습니다.'
+      : '연봉 상한은 <b>1년차 $' + (curGender() === 'F' ? '250,000' : '400,000') + ' / 2년차부터 $' + (curGender() === 'F' ? '300,000' : '550,000') + '</b>입니다.') +
+    '<br>계약은 <b>1년</b>씩이고, 지난 시즌 V-리그에서 뛴 선수는 <b>원소속 구단 우선지명</b>으로 트라이아웃을 면제받습니다.</div>';
+}
+function kovoTryoutHTML(ev) {
+  const d = (ev && ev.data) || {};
+  const phase = d.phase || 'intro';
+  const ov = Math.round(overall());
+  const t = kovoTier();
+  const asia = t.asia;
+  let body = '';
+
+  if (phase === 'intro') {
+    body = '<div class="evhead"><div class="evkick">' + seasonYear() + ' KOVO 외국인선수 트라이아웃 · ' + (asia ? '아시아쿼터' : '외국인 선수') + '</div>' +
+      '<h2>KOVO <em>트라이아웃</em></h2>' +
+      '<p>이스탄불에서 열리는 트라이아웃에 참가합니다.<br>각 구단 감독·코치 앞에서 기량을 보이고, 드래프트에서 지명을 받아야 V-리그 무대를 밟습니다.</p></div>' +
+      '<div class="kv" style="margin-top:6px">' +
+      '<div class="k"><div class="kk">종합 능력</div><div class="vv">' + ov + '</div></div>' +
+      '<div class="k"><div class="kk">직전 시즌</div><div class="vv" style="font-size:16px">' + perfGrade(G.lastPerf) + '</div></div>' +
+      '<div class="k"><div class="kk">포지션</div><div class="vv" style="font-size:16px">' + POS[G.pos].code + '</div></div>' +
+      '<div class="k"><div class="kk">나이</div><div class="vv">' + ageText(G.age) + '</div></div>' +
+      '</div>' +
+      kovoRuleBox() +
+      '<div class="hint" style="margin-top:12px">지명을 받지 못하면 이번 시즌 V-리그 무대는 없습니다.</div>' +
+      '<div id="ktbtn" style="margin-top:18px"></div>';
+  } else if (phase === 'result') {
+    const score = d.score || 0;
+    const pick = d.pick;
+    const gd = kovoGrade(score);
+    const ts = kovoTestRow(score);
+    const board = (() => {
+      if (!pick) return '';
+      const rows = [];
+      for (let i = 0; i < Math.min(pick.clubs, 7); i++) {
+        const isMe = i === pick.order - 1;
+        rows.push('<div class="dpick' + (isMe ? ' me' : '') + '">' +
+          '<span class="dn">' + (i + 1) + '</span>' +
+          '<span class="dwho">' + (isMe ? esc(G.name) : playerNameFor(curNat().code, curGender())) + '</span>' +
+          '<span class="dteam">' + esc(poolOf('pro').slice().sort((a, b) => a.rating - b.rating)[i].short) + '</span>' +
+          '</div>');
+      }
+      return '<div class="draftboard" style="margin-top:12px">' + rows.join('') + '</div>';
+    })();
+    body = '<div class="evhead"><div class="evkick">KOVO 트라이아웃 · 이스탄불 · 결과</div>' +
+      '<h2>트라이아웃 <em>평가</em></h2>' +
+      '<p>기술·체력 테스트를 마쳤습니다. 구단 스태프들이 지명 순번을 정합니다.</p></div>' +
+      '<div class="stats" style="margin-top:6px">' +
+      row('스파이크 속도', ts.spd + ' km/h') + row('블로킹 리치', ts.reach + ' cm') +
+      row('리시브 안정성', ts.rcv + '%') + row('체력 테스트', ts.stm + '점') +
+      row('종합 평가', gd, gd === 'A' || gd === 'B' ? 'up' : gd === 'D' ? 'down' : '') +
+      '</div>' +
+      (pick
+        ? '<div style="text-align:center;margin-top:16px"><div class="lbl">지명 결과</div>' +
+          '<div style="font-family:\'Black Han Sans\',sans-serif;font-size:28px;color:var(--accent);margin-top:6px">' + pick.order + '순위 지명</div>' +
+          '<div class="sh-sub" style="margin-top:6px">' + esc(pick.team.name) + '</div>' +
+          '<div class="sh-sub" style="margin-top:4px">' + esc(kovoTierText()) + '</div></div>' + board
+        : '<div class="agingbox" style="margin-top:16px"><b>지명받지 못했습니다.</b><br>구단들의 평가 기준에 미치지 못해 이번 드래프트에서 이름이 불리지 않았습니다.<br>자국·해외 하부리그에서 기회를 노릴 수 있습니다.</div>') +
+      '<div id="ktbtn" style="margin-top:18px"></div>';
+  } else {
+    const outs = (ev.data && ev.data.lowers) || [];
+    body = '<div class="evhead"><div class="evkick">V-리그 무대 없이 · 부리그 오퍼</div>' +
+      '<h2>하부리그 <em>오퍼</em></h2>' +
+      '<p>이번 시즌 V-리그에서는 뛰지 못합니다.<br>대신 자국·해외 하부리그 구단들이 접근했습니다.</p></div>' +
+      (outs.length
+        ? '<div class="teamlist" style="margin-top:14px">' + outs.map((o, i) => {
+          const LO = LEAGUES[o.leagueKey];
+          const pay = (LO ? LO.sym : '') + (o.salary >= 1e6 ? (o.salary / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(o.salary / 1e3) + 'K');
+          return '<button class="teamrow" data-lower="' + i + '">' +
+            '<span class="tname">' + esc(o.team.name) + '</span>' +
+            '<span class="tag">' + esc(o.leagueLabel) + ' · 연봉 ' + pay + '</span>' +
+            '<b class="tr">' + o.team.rating + '</b></button>';
+        }).join('') + '</div>'
+        : '<div class="agingbox" style="margin-top:14px">오퍼를 보낸 구단이 없습니다.</div>') +
+      '<div id="ktbtn" style="margin-top:18px"></div>';
+  }
+  return '<div class="evscreen">' + body + '</div>';
+}
+function kovoSignKovo(team) {
+  const t = kovoTier();
+  G.team = { name: team.name, short: team.short, rating: team.rating, country: 'KR', leagueKey: 'KR', league: proLeagueName() };
+  G.cur = 'KRW';
+  G.salary = t.krw;
+  G.contractYears = 1;
+  G.nextFA = G.proYear + 1;
+  G.adapt = Math.max(G.adapt || 0, 70);
+  G.popularity = clamp(G.popularity + 6, 0, 100);
+  G.pending.shift();
+  save();
+  UI.screen = 'hub';
+  render();
+  showResultSheet({
+    title: 'V-리그 입단',
+    sub: 'KOVO 외국인 트라이아웃 지명으로 계약했습니다.',
+    rows: row('소속', team.name, 'gold') + row('계약', '1년 · ' + kovoTierShort()) +
+      row('연봉', wonText(G.salary)) + row('적응도', '새 리그 · 적응이 필요합니다')
+  });
+}
+function kovoSignLower(o) {
+  G.team = o.teamObj;
+  G.salary = o.salary;
+  G.cur = o.cur || 'KRW';
+  G.contractYears = Math.max(1, o.years || 1);
+  G.nextFA = G.proYear + G.contractYears;
+  G.adapt = o.adapt != null ? o.adapt : 55;
+  G.popularity = clamp(G.popularity - 2, 0, 100);
+  G.pending.shift();
+  save();
+  UI.screen = 'hub';
+  render();
+  toast(esc(o.team.short) + '과 ' + G.contractYears + '년 계약했습니다');
+}
+function bindKovoTryout(ev) {
+  const d = (ev.data = ev.data || {});
+  const holder = $('#ktbtn');
+  if ((d.phase || 'intro') === 'intro') {
+    holder.innerHTML = '<button class="btn" id="kt-go">트라이아웃 참가</button>' +
+      '<button class="btn ghost" id="kt-pass">참가 포기</button>';
+    $('#kt-go').onclick = () => {
+      const score = kovoTryoutScore();
+      d.score = score;
+      d.pick = kovoTryoutPick(score);
+      d.phase = 'result';
+      save();
+      render();
+    };
+    $('#kt-pass').onclick = () => {
+      d.lowers = lowerTierOffers(overall(), G.lastPerf || 0);
+      d.phase = 'lower';
+      save();
+      render();
+    };
+    return;
+  }
+  if (d.phase === 'result') {
+    if (d.pick) {
+      holder.innerHTML = '<button class="btn" id="kt-sign">1년 계약서에 서명</button>' +
+        '<button class="btn ghost" id="kt-refuse">지명 거절</button>';
+      $('#kt-sign').onclick = () => kovoSignKovo(d.pick.team);
+      $('#kt-refuse').onclick = () => {
+        d.lowers = lowerTierOffers(overall(), G.lastPerf || 0);
+        d.phase = 'lower';
+        save();
+        render();
+      };
+    } else {
+      holder.innerHTML = '<button class="btn" id="kt-lower">하부리그 오퍼 보기</button>';
+      $('#kt-lower').onclick = () => {
+        d.lowers = lowerTierOffers(overall(), G.lastPerf || 0);
+        d.phase = 'lower';
+        save();
+        render();
+      };
+    }
+    return;
+  }
+  /* 하부리그 오퍼 */
+  const outs = d.lowers || [];
+  $$('[data-lower]').forEach(b => b.onclick = () => {
+    const o = outs[+b.dataset.lower];
+    if (o) kovoSignLower(o);
+  });
+  holder.innerHTML = '<button class="btn ghost" id="kt-retire">현역 은퇴</button>';
+  $('#kt-retire').onclick = () => {
+    G.pending.shift();
+    retireNow('V-리그 지명을 받지 못하고 현역에서 물러났습니다.');
+  };
 }
 
 /* ----- callup (실업 → V-리그) ----- */
@@ -8166,12 +8634,18 @@ function veteranOfferHTML(offers) {
       const pay = (o.cur && o.cur !== 'KRW' && LO)
         ? LO.sym + (o.salary >= 1e6 ? (o.salary / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(o.salary / 1e3) + 'K')
         : wonText(o.salary);
+      const tag = o.kind === 'tryout'
+        ? 'KOVO 외국인 트라이아웃 · 지명 시 ' + pay
+        : esc(o.leagueLabel) + ' · 연봉 ' + pay;
       return '<button class="teamrow" data-off="' + i + '">' +
         '<span class="tname">' + esc(o.team.name) + '</span>' +
-        '<span class="tag">' + esc(o.leagueLabel) + ' · 연봉 ' + pay + '</span>' +
-        '<b class="tr">' + o.team.rating + '</b></button>';
+        '<span class="tag">' + tag + '</span>' +
+        '<b class="tr">' + (o.kind === 'tryout' ? '—' : o.team.rating) + '</b></button>';
     }).join('') +
     '</div>' +
+    (offers.some(o => o.kind === 'tryout')
+      ? '<div class="hint" style="margin-top:12px">V-리그 외국인 선수는 <b>KOVO 외국인 트라이아웃·드래프트</b>에서 지명받아야 합니다. 연봉 상한과 1년 계약이 정해져 있습니다.</div>'
+      : '') +
     '<div class="hint" style="margin-top:14px">제안을 모두 거절하면 <b>현역에서 물러납니다.</b></div>' +
     '<div style="margin-top:18px"><button class="btn ghost" id="allret">모두 거절하고 은퇴</button></div>' +
     '</div>';
@@ -8181,6 +8655,14 @@ function bindVeteranOffer(ev) {
   const offers = ev.data.offers;
   $$('[data-off]').forEach(b => b.onclick = () => {
     const o = offers[+b.dataset.off];
+    if (!o) return;
+    if (o.kind === 'tryout') {
+      G.pending.shift();
+      pushPending({ type: 'kovoTryout', data: {} });
+      save();
+      render();
+      return;
+    }
     G.team = o.teamObj;
     G.salary = o.salary;
     G.cur = o.cur || 'KRW';
@@ -9052,8 +9534,9 @@ function hofOverallOf(g) {
 
 function hofCalc(g, fallbackKey) {
   if (!g) return null;
-  const ov = Math.round(hofOverallOf(g));
-  const peak = Math.round(Math.max((g.career && g.career.peak) || 0, ov));
+  const specialMax = isSpecialMaxName(g.name);
+  const ov = specialMax ? 99 : Math.round(hofOverallOf(g));
+  const peak = specialMax ? 99 : Math.round(Math.max((g.career && g.career.peak) || 0, ov));
   const titles = ((g.trophy && g.trophy.cup) || 0) + ((g.trophy && g.trophy.league) || 0) + ((g.trophy && g.trophy.intl) || 0);
   const mvps = ((g.career && g.career.awards) || []).filter(a => a.name === 'MVP').length;
   const m = (g.intlCareer && g.intlCareer.medals) || {};
@@ -9074,7 +9557,7 @@ function hofCalc(g, fallbackKey) {
     age: Math.round(g.age || 19),
     ovr: ov,
     peak_ovr: peak,
-    career_score: Math.round(careerScore),
+    career_score: specialMax ? Math.max(Math.round(careerScore), 999999) : Math.round(careerScore),
     titles: titles,
     mvps: mvps,
     intl_medals: intlMedals,
