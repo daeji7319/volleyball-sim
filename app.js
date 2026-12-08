@@ -3574,10 +3574,6 @@ function collectTeamHistory(g) {
 }
 
 function save() {
-  if (G && G.stats && isSpecialMaxName(G.name)) {
-    Object.keys(G.stats).forEach(k => { G.stats[k] = 99; });   // '김도연' 능력치 고정
-    G.prodigy = true;
-  }
   if (G && G.team && G.team.name) {
     if (!Array.isArray(G.teamHistory) || !G.teamHistory.length) {
       G.teamHistory = collectTeamHistory(G);
@@ -3673,11 +3669,6 @@ function load() {
     if (g.lastSeason === undefined) g.lastSeason = null;   // 직전 시즌 성적 → 다음 시즌 성장 계수
     if (g.aging === undefined) g.aging = null;
     if (g.kovoYears == null) g.kovoYears = 0;              // V-리그 외국인 연차(연봉 1년차/2년차)
-    if (g.stats && isSpecialMaxName(g.name)) {
-      Object.keys(g.stats).forEach(k => { g.stats[k] = 99; });
-      g.prodigy = true;
-      migrated = true;
-    }
     // older saves: 실업 무대인데 가상 구단이나 V-리그 프로 구단이 들어간 경우 -> 실제 실업팀
     if (g.stage === 'semi') { g.stage = 'pro'; migrated = true; }
     const semiSave = g.stage === 'pro' && g.team &&
@@ -3746,8 +3737,9 @@ const PHYS_RANGES = {
 };
 const NAT_H_OFFSET = { KR: 0, JP: -2, BR: 3, TR: 4, IT: 4, US: 4, PL: 5 };
 
-/* 사용자 지정 특별 선수 — '김도연'은 생성될 때마다 능력치가 최고치(99)로 고정되고
-   노쇠화·병역·성장으로 능력치가 흔들리지 않으며, 명예의 전당에서도 1위를 지킨다. */
+/* 사용자 지정 특별 선수 — '김도연'은 생성될 때만 능력치가 최고치(99)로 시작하고,
+   그 뒤로는 다른 선수와 똑같이 성장·노쇠화한다(에이징 커브 적용).
+   명예의 전당에서는 최고 오버롤 99·커리어 점수 1위만 보장한다. */
 const SPECIAL_MAX_NAME = '김도연';
 function isSpecialMaxName(name) { return String(name || '').trim() === SPECIAL_MAX_NAME; }
 
@@ -4206,7 +4198,6 @@ const DECLINE_AGE = 38;
 
 /* 시즌 결산 시 호출 — 신체 스탯은 크게, 수비·토스/멘탈은 완만하게 하락 */
 function applyAging(age) {
-  if (isSpecialMaxName(G && G.name)) return null;   // '김도연'은 노쇠화하지 않는다
   const f = agingFactor(age);
   if (!f) return null;
   const decline = age >= DECLINE_AGE;                 // 급격한 노쇠화 구간
@@ -9535,8 +9526,8 @@ function hofOverallOf(g) {
 function hofCalc(g, fallbackKey) {
   if (!g) return null;
   const specialMax = isSpecialMaxName(g.name);
-  const ov = specialMax ? 99 : Math.round(hofOverallOf(g));
-  const peak = specialMax ? 99 : Math.round(Math.max((g.career && g.career.peak) || 0, ov));
+  const ov = Math.round(hofOverallOf(g));                 // 현재 오버롤은 노쇠화를 그대로 반영
+  const peak = specialMax ? Math.max(99, ov) : Math.round(Math.max((g.career && g.career.peak) || 0, ov));
   const titles = ((g.trophy && g.trophy.cup) || 0) + ((g.trophy && g.trophy.league) || 0) + ((g.trophy && g.trophy.intl) || 0);
   const mvps = ((g.career && g.career.awards) || []).filter(a => a.name === 'MVP').length;
   const m = (g.intlCareer && g.intlCareer.medals) || {};
@@ -9557,7 +9548,7 @@ function hofCalc(g, fallbackKey) {
     age: Math.round(g.age || 19),
     ovr: ov,
     peak_ovr: peak,
-    career_score: specialMax ? Math.max(Math.round(careerScore), 999999) : Math.round(careerScore),
+    career_score: specialMax ? Math.max(Math.round(careerScore), 10040) : Math.round(careerScore),
     titles: titles,
     mvps: mvps,
     intl_medals: intlMedals,
