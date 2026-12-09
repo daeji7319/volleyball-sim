@@ -882,7 +882,7 @@ const I18N_EN_NUM = {
   '지난 시즌 # · 팀 #위': 'Last season: # · #th place',
   '✨ 대성공 #% · 🔥 한계 돌파 #%': '✨ Great #% · 🔥 Breakthrough #%',
   '현재 성장 효율 #%': 'Current growth efficiency #%',
-  '빠른 성장 · ✨대성공/🔥돌파 · #회 남음': 'Fast growth · ✨Great/🔥Breakthrough · # left',
+  '차근차근 성장 · ✨대성공/🔥돌파 · #회 남음': 'Steady growth · ✨Great/🔥Breakthrough · # left',
   '팬 인기 · 연봉 · #회 남음': 'Popularity · salary · # left',
   '현지 적응 · 인기 · #회 남음': 'Adaptation · popularity · # left',
   '피로 −# · #회 남음': 'Fatigue −# · # left',
@@ -1835,16 +1835,45 @@ function growRoll(luck) {
   if (Math.random() < GROW_TIERS[1].p * l) return GROW_TIERS[1];
   return GROW_TIERS[2];
 }
+/* 성장 한계(재능) — 선수마다 타고난 재능에 따라 커리어에서 닿는 종합 능력의 천장이 다르다.
+   화면에 숫자로 드러내지 않고, 천장에 가까워질수록 성장이 자연스럽게 둔해지는 것으로만 느껴진다.
+   · 대다수 프로 주전급 77~85 · 유망주 18% 86~90 · 레전드 재능 91~97 */
+function rollPotential(prodigy) {
+  let pot;
+  if (prodigy) pot = rnd(91, 97);
+  else if (Math.random() < 0.18) pot = rnd(86, 90);
+  else pot = rnd(77, 85);
+  return clamp(Math.round(pot), 60, 99);
+}
+function potentialOf(g) {
+  const self = g || G;
+  if (!self) return GROW_CAP;
+  if (!Number.isFinite(self.pot)) {
+    /* 예전 세이브 — 이미 쌓은 기록보다 낮은 천장이 생겨 성장이 멈추지 않도록 지금 능력·최고 기록 기준으로 정한다 */
+    const w = (POS[self.pos] && POS[self.pos].w) || {};
+    let cur = 0;
+    for (const k in w) cur += ((self.stats && self.stats[k]) || 0) * w[k];
+    const peak = (self.career && self.career.peak) || 0;
+    self.pot = clamp(Math.round(Math.max(cur, peak) + rnd(4, 9)), 45, 99);
+  }
+  return self.pot;
+}
+/* 능력치 포화도 — 능력치가 높을수록 한 번에 오르는 폭이 줄어든다 (65 근처 1 → 100 근처 0.12) */
+function growDim(v) { return clamp(1 - (v - 65) / 40, 0.12, 1); }
 /* 기본 성장량에 밴드 배수를 곱한다 — 하한(minAdd)으로 '터졌다'는 느낌을 준다 */
 function growAdd(baseLo, baseHi, tier, eff, dim) {
   const age = G ? (G.age || 18) : 18;
   if (age >= 38) return 0;
   const ageMult = age >= 36 ? 0.15 : age >= 33 ? 0.32 : age >= 30 ? 0.6 : 1;
   const ov = G ? overall() : 50;
-  const ovMult = ov >= 92 ? 0.22 : ov >= 86 ? 0.42 : ov >= 80 ? 0.68 : 1;
+  /* 종합 능력 구간 감속 — 76·82·87·91 구간에서 한 단씩 더뎌진다 */
+  const ovMult = ov >= 91 ? 0.45 : ov >= 87 ? 0.6 : ov >= 82 ? 0.75 : ov >= 76 ? 0.9 : 1;
+  /* 재능의 천장에 가까워질수록 성장이 서서히 멈춘다 — 남은 여유가 12 이상이면 평소대로,
+     천장 12 안쪽부터는 여유에 비례해 폭이 줄어 마지막 몇 점은 몇 시즌에 걸쳐 오른다 */
+  const room = G ? clamp((potentialOf() - ov) / 12, 0, 1) : 1;
   let raw = rnd(baseLo, baseHi) * (tier ? tier.mult : 1);
   if (tier && tier.minAdd) raw = Math.max(raw, tier.minAdd);
-  const add = Math.round(raw * (eff == null ? 1 : eff) * (dim == null ? 1 : dim) * ageMult * ovMult);
+  const add = Math.round(raw * (eff == null ? 1 : eff) * (dim == null ? 1 : dim) * ageMult * ovMult * room);
   return Math.max(0, add);
 }
 /* 성장 풀 — OVR 가중치가 붙은 모든 능력치를 후보로 둔다.
@@ -2875,7 +2904,7 @@ function applySeasonResult(res) {
   const growLog = [];
   for (let i = 0; i < picks; i++) {
     const k = pick(pool);
-    const dim = clamp(1 - (G.stats[k] - 70) / 55, 0.25, 1);
+    const dim = growDim(G.stats[k]);
     if (G.stats[k] >= GROW_CAP) continue;
     const add = growAdd(1, 3, tier, form ? form.mult : 1, dim);
     if (!add) continue;
@@ -3607,9 +3636,9 @@ function clubHonorCount(club, p) {
     a && a.team && clubKey(a.team) === k && (a.name === 'MVP' || a.name === '베스트7')).length;
 }
 
-/* 은퇴 판정 — 구단 레전드 조건을 만족한 구단의 등번호를 영구 결번으로 지정한다.
-   ① 한 구단 4시즌 이상 + (리그 우승 1회 이상 또는 MVP/베스트7 1회 이상)
-   ② 한 구단 6시즌 이상 + 커리어 최고 OVR 85 이상
+/* 은퇴 판정 — 구단 프랜차이즈 레전드급만 영구 결번을 받는다.
+   ① 한 구단 8시즌 이상 + 그 구단 리그 우승 3회 이상 + 그 구단 MVP·베스트7 3회 이상
+   ② 한 구단 10시즌 이상 + 커리어 최고 OVR 90 이상 + (리그 우승 2회 이상 또는 그 구단 MVP·베스트7 4회 이상)
    여러 구단이 조건을 넘기면 기여도(시즌 수·우승) 순으로 최대 2곳.
    p 를 넘기면 그 세이브 객체로 판정한다(불러오기 마이그레이션용). */
 function legacyClubs(p) {
@@ -3628,7 +3657,8 @@ function legacyClubs(p) {
     const titles = titlesMap[k] || 0;
     const club = names[k] || k;
     const honors = clubHonorCount(club, self);
-    const legend = (seasons >= 4 && (titles >= 1 || honors >= 1)) || (seasons >= 6 && peak >= 85);
+    const legend = (seasons >= 8 && titles >= 3 && honors >= 3) ||
+      (seasons >= 10 && peak >= 90 && (titles >= 2 || honors >= 4));
     if (!legend) return;
     out.push({ club: club, key: k, no: no, seasons: seasons, titles: titles, honors: honors, peak: peak, year: year, name: (self.name) || '' });
   });
@@ -4020,10 +4050,12 @@ function newGame(name, posKey, hand, school, gender, number, nationality) {
   /* '김도연' — 키·몸무게·손잡이 보정까지 모두 끝난 뒤 능력치를 99로 고정한다 */
   const specialMax = isSpecialMaxName(name);
   if (specialMax) Object.keys(stats).forEach(k => { stats[k] = 99; });
+  /* 이 선수가 평생 닿을 수 있는 종합 능력의 천장 — 재능에 따라 다르고 화면에는 드러나지 않는다 */
+  const pot = specialMax ? 99 : rollPotential(isProdigy);
   return {
     v: 4, created: Date.now(),
     name: name, pos: posKey, hand: hand, gender: g, nationality: nat, number: nom, jersey: nom, sitGame: false,
-    height: phys.height, weight: phys.weight, prodigy: isProdigy || specialMax,
+    height: phys.height, weight: phys.weight, prodigy: isProdigy || specialMax, pot: pot,
     age: 16, stage: 'hs', yearIndex: 1, colYear: 0, proYear: 0, turn: 0,
     hsSchool: hsTeamByShort(school, g, nat).short, proStartYear: 0,
     stats: stats,
@@ -5623,7 +5655,7 @@ function hubHTML() {
       '<div class="as">' + esc(lgInfo.name) + ' ' + lgInfo.games + '경기 자동 시뮬 · 순위표 + 개인 기록' +
       ((G.injuryOut || 0) > 0 ? ' · <b style="color:var(--danger)">부상 결장 ' + G.injuryOut + '경기</b>' : '') + '</div></button>';
     actHTML += '<button class="act" data-act="train"' + (prep.train >= pmax.train ? ' disabled' : '') + '>' + icon('train') +
-      '<div class="at">개인 훈련</div><div class="as">' + (prep.train >= pmax.train ? '이번 시즌 훈련 완료' : '빠른 성장 · ✨대성공/🔥돌파 · ' + (pmax.train - prep.train) + '회 남음') + '</div></button>';
+      '<div class="at">개인 훈련</div><div class="as">' + (prep.train >= pmax.train ? '이번 시즌 훈련 완료' : '차근차근 성장 · ✨대성공/🔥돌파 · ' + (pmax.train - prep.train) + '회 남음') + '</div></button>';
     actHTML += '<button class="act" data-act="rest"' + (prep.rest >= pmax.rest ? ' disabled' : '') + '>' + icon('rest') +
       '<div class="at">휴식 / 재활</div><div class="as">' + (prep.rest >= pmax.rest ? '이번 시즌 휴식 완료'
         : ((G.injuryOut || 0) > 0 ? '치료는 되지만 결장 ' + G.injuryOut + '경기는 그대로' : '피로 −35 · ' + (pmax.rest - prep.rest) + '회 남음')) + '</div></button>';
@@ -5722,6 +5754,8 @@ function hubHTML() {
     '<span class="badge hand">' + (G.hand === 'L' ? '왼손' : '오른손') + '</span>' +
     '<span class="badge phys">' + physText() + '</span>' +
     (G.prodigy ? '<span class="badge ovs">🌟 레전드 재능</span>' : '') +
+    ((Array.isArray(G.retiredJerseys) && G.retiredJerseys.length)
+      ? '<span class="badge ovs">🎖️ ' + G.retiredJerseys.map(r => esc(r.club) + ' No.' + r.no).join(' · ') + ' 영구 결번</span>' : '') +
     (ovs ? '<span class="badge ovs">' + L.key + ' · ' + leagueNameOf(L) + '</span>' : '') +
     (G.national ? '<span class="badge ovs">국가대표</span>' : '') +
     '</div>' +
@@ -6079,7 +6113,7 @@ function skipMatchApply(win, oppRating) {
     if (picked.indexOf(k) >= 0) continue;
     picked.push(k);
     if (G.stats[k] >= GROW_CAP) continue;
-    const dim = clamp(1 - (G.stats[k] - 70) / 55, 0.3, 1);
+    const dim = growDim(G.stats[k]);
     const add = growAdd(1, 3, tier, win ? 1.2 : 0.8, dim);
     if (!add) continue;
     G.stats[k] = clamp(G.stats[k] + add, 1, GROW_CAP);
@@ -6192,34 +6226,34 @@ async function runPostSkip() {
 /* 포지션별 전용 훈련 세트 — 세터·리베로·공격수·미들블로커가 서로 다른 메뉴를 받는다 */
 const TRAIN_SETS = {
   OH: [
-    { id: 'spike', name: '스파이크 결정력', desc: '오픈 · 후위 공격 마무리', stats: { spike: [6, 9], serve: [1, 2] }, fat: 15 },
-    { id: 'recv', name: '리시브 · 수비', desc: '강서브 받아내기 · 코트 커버', stats: { receive: [5, 8], block: [1, 2] }, fat: 13 },
-    { id: 'srv', name: '서브 · 백어택', desc: '서브 압박 · 후위 공격 가담', stats: { serve: [4, 7], spike: [1, 2] }, fat: 12 },
-    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [4, 7], mental: [2, 4] }, fat: 11 }
+    { id: 'spike', name: '스파이크 결정력', desc: '오픈 · 후위 공격 마무리', stats: { spike: [4, 6], serve: [1, 1] }, fat: 15 },
+    { id: 'recv', name: '리시브 · 수비', desc: '강서브 받아내기 · 코트 커버', stats: { receive: [3, 5], block: [1, 1] }, fat: 13 },
+    { id: 'srv', name: '서브 · 백어택', desc: '서브 압박 · 후위 공격 가담', stats: { serve: [3, 5], spike: [1, 1] }, fat: 12 },
+    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [3, 5], mental: [1, 3] }, fat: 11 }
   ],
   OP: [
-    { id: 'spike', name: '아포짓 강타', desc: '오른쪽에서 내려찍는 결정타', stats: { spike: [5, 7], serve: [1, 2] }, fat: 15 },
-    { id: 'blk', name: '블로킹 · 높이', desc: '상대 오픈 공격 차단', stats: { block: [4, 7], receive: [1, 2] }, fat: 13 },
-    { id: 'srv', name: '서브 · 파이프', desc: '강서브 · 후위 공격', stats: { serve: [4, 7], spike: [1, 2] }, fat: 12 },
-    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [4, 7], mental: [2, 4] }, fat: 11 }
+    { id: 'spike', name: '아포짓 강타', desc: '오른쪽에서 내려찍는 결정타', stats: { spike: [3, 5], serve: [1, 1] }, fat: 15 },
+    { id: 'blk', name: '블로킹 · 높이', desc: '상대 오픈 공격 차단', stats: { block: [3, 5], receive: [1, 1] }, fat: 13 },
+    { id: 'srv', name: '서브 · 파이프', desc: '강서브 · 후위 공격', stats: { serve: [3, 5], spike: [1, 1] }, fat: 12 },
+    { id: 'phy', name: '체력 · 멘탈', desc: '풀세트를 버티는 힘', stats: { stamina: [3, 5], mental: [1, 3] }, fat: 11 }
   ],
   MB: [
-    { id: 'quick', name: '속공 타이밍', desc: '세터와 호흡 · 빠른 공격', stats: { spike: [5, 9], mental: [1, 3] }, fat: 14 },
-    { id: 'blk', name: '블로킹 벽', desc: '리드 · 이동 블로킹', stats: { block: [5, 8], serve: [1, 2] }, fat: 14 },
-    { id: 'srv', name: '서브 · 위치선정', desc: '짧은 서브 · 네트 플레이', stats: { serve: [3, 6], receive: [2, 4] }, fat: 11 },
-    { id: 'phy', name: '점프 · 체력', desc: '높이를 지키는 점프 근력', stats: { stamina: [4, 7], block: [1, 2] }, fat: 12 }
+    { id: 'quick', name: '속공 타이밍', desc: '세터와 호흡 · 빠른 공격', stats: { spike: [3, 6], mental: [1, 2] }, fat: 14 },
+    { id: 'blk', name: '블로킹 벽', desc: '리드 · 이동 블로킹', stats: { block: [3, 5], serve: [1, 1] }, fat: 14 },
+    { id: 'srv', name: '서브 · 위치선정', desc: '짧은 서브 · 네트 플레이', stats: { serve: [2, 4], receive: [1, 3] }, fat: 11 },
+    { id: 'phy', name: '점프 · 체력', desc: '높이를 지키는 점프 근력', stats: { stamina: [3, 5], block: [1, 1] }, fat: 12 }
   ],
   S: [
-    { id: 'toss', name: '토스 정밀도', desc: '공격수 손끝에 맞는 토스', stats: { mental: [5, 8], receive: [1, 2] }, fat: 12 },
-    { id: 'tact', name: '경기 운영 · 전술', desc: '상대 블로킹 읽기 · 조율', stats: { mental: [4, 7], serve: [1, 2] }, fat: 10 },
-    { id: 'blk', name: '블로킹 · 서브', desc: '네트 앞 가담 · 서브 압박', stats: { block: [3, 6], serve: [3, 5] }, fat: 13 },
-    { id: 'phy', name: '민첩성 · 체력', desc: '빠른 발과 풀세트 지구력', stats: { stamina: [4, 7], mental: [1, 3] }, fat: 11 }
+    { id: 'toss', name: '토스 정밀도', desc: '공격수 손끝에 맞는 토스', stats: { mental: [3, 5], receive: [1, 1] }, fat: 12 },
+    { id: 'tact', name: '경기 운영 · 전술', desc: '상대 블로킹 읽기 · 조율', stats: { mental: [3, 5], serve: [1, 1] }, fat: 10 },
+    { id: 'blk', name: '블로킹 · 서브', desc: '네트 앞 가담 · 서브 압박', stats: { block: [2, 4], serve: [2, 3] }, fat: 13 },
+    { id: 'phy', name: '민첩성 · 체력', desc: '빠른 발과 풀세트 지구력', stats: { stamina: [3, 5], mental: [1, 2] }, fat: 11 }
   ],
   L: [
-    { id: 'recv', name: '서브 리시브', desc: '강서브를 정면으로 받아내기', stats: { receive: [3, 5], mental: [0, 2] }, fat: 13 },
-    { id: 'dig', name: '디그 · 수비 커버', desc: '몸을 날리는 수비 · 커버', stats: { receive: [2, 4], stamina: [1, 3] }, fat: 14 },
-    { id: 'lead', name: '리딩 · 민첩성', desc: '수비 대형 지휘 · 순발력', stats: { mental: [2, 4], stamina: [1, 2] }, fat: 10 },
-    { id: 'phy', name: '체력 · 스텝', desc: '끝까지 따라가는 발놀림', stats: { stamina: [2, 4], receive: [0, 2] }, fat: 11 }
+    { id: 'recv', name: '서브 리시브', desc: '강서브를 정면으로 받아내기', stats: { receive: [2, 3], mental: [0, 1] }, fat: 13 },
+    { id: 'dig', name: '디그 · 수비 커버', desc: '몸을 날리는 수비 · 커버', stats: { receive: [1, 3], stamina: [1, 2] }, fat: 14 },
+    { id: 'lead', name: '리딩 · 민첩성', desc: '수비 대형 지휘 · 순발력', stats: { mental: [1, 3], stamina: [1, 1] }, fat: 10 },
+    { id: 'phy', name: '체력 · 스텝', desc: '끝까지 따라가는 발놀림', stats: { stamina: [1, 3], receive: [0, 1] }, fat: 11 }
   ]
 };
 
@@ -6603,7 +6637,7 @@ async function doTrain(g, eff, mgMult, mgLabel) {
   Object.keys(g.stats).forEach(k => {
     const lo = g.stats[k][0], hi = g.stats[k][1];
     if (hi <= 0) return;
-    const dim = clamp(1 - (G.stats[k] - 70) / 55, 0.25, 1);
+    const dim = growDim(G.stats[k]);
     let add = growAdd(lo, hi, tier, eff * mult, dim);
     if (G.stats[k] >= GROW_CAP) add = 0;
     if (add > 0) {
@@ -7396,7 +7430,7 @@ function applyMatchResult(win) {
     const k = pick(pool);
     if (picked.indexOf(k) >= 0) continue;
     picked.push(k);
-    const dim = clamp(1 - (G.stats[k] - 70) / 55, 0.3, 1);
+    const dim = growDim(G.stats[k]);
     if (G.stats[k] >= GROW_CAP) continue;
     const add = growAdd(1, 3, tier, win ? 1.2 : 0.8, dim);
     if (add > 0) {
@@ -9493,7 +9527,8 @@ function accRowHTML(r) {
   const cur = G && String(r.slot_key) === accSlotOf(G);
   return '<div class="acct-row' + (cur ? ' cur' : '') + '">' +
     '<button class="acct-pick" type="button" data-load="' + esc(r.id) + '">' +
-    '<span class="rn">' + esc(d.name || '이름 없음') + ' <i class="rno">No.' + accNo(d) + '</i>' + (cur ? ' <i class="rnow">이 기기</i>' : '') + '</span>' +
+    '<span class="rn">' + esc(d.name || '이름 없음') + ' <i class="rno">No.' + accNo(d) + '</i>' + (cur ? ' <i class="rnow">이 기기</i>' : '') +
+    ((Array.isArray(d.retiredJerseys) && d.retiredJerseys.length) ? ' <i class="rno">🎖️ 영구 결번</i>' : '') + '</span>' +
     '<span class="rm">' + esc(p.name) + ' · ' + esc(accStageOf(d)) + ' · 종합 <b>' + accOverall(d) + '</b></span>' +
     '<span class="rm sub">' + esc((d.team && d.team.name) || '—') + ' · ' + accFmtDate(r.created_at) + '</span>' +
     '</button>' +
@@ -9998,6 +10033,8 @@ function openHofCardModal(r, rk) {
     '<div class="hof-card-name">' + fl + ' <span>' + esc(r.player_name) + '</span>' +
     '<span class="hof-pos">' + esc(r.pos) + '</span>' +
     '<span class="hof-badge">' + (r.retired ? (en ? 'RET' : '은퇴') : (en ? 'ACTIVE' : '현역')) + '</span>' +
+    (Array.isArray(s.retiredJerseys) && s.retiredJerseys.length
+      ? '<span class="hof-badge">🎖️ ' + (en ? 'Jersey retired' : '영구 결번') + '</span>' : '') +
     '</div>' +
     '<div class="hof-card-sub">' + esc(subParts.join(' · ')) + '</div>' +
     '</div>' +
@@ -10114,6 +10151,8 @@ function openHofModal(initFilter) {
           '<div class="hof-name">' + fl + ' <span>' + esc(r.player_name) + '</span>' +
           '<span class="hof-pos">' + esc(r.pos) + '</span>' +
           (r.retired ? '<span class="hof-badge">' + (en ? 'RET' : '은퇴') + '</span>' : '') +
+          (r.summary && Array.isArray(r.summary.retiredJerseys) && r.summary.retiredJerseys.length
+            ? '<span class="hof-badge">🎖️</span>' : '') +
           '</div>' +
           '<div class="hof-sub">' + esc(subParts.join(' · ')) + '</div>' +
           '</div>' +
