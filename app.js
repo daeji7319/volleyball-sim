@@ -10555,7 +10555,7 @@ function rcJump() {
   rc.me.air = true;
   rc.me.vy = -d.jumpV;
   rc.me.arms = 1;
-  rc.stamina = clamp(rc.stamina - 2.2, 0, 100);
+  rc.stamina = clamp(rc.stamina - 1.2, 0, 100);
 }
 
 /* 리시브 / 블로킹 시도 */
@@ -10573,7 +10573,7 @@ function rcTryDefend(dive) {
   const reach = (dive ? d.dive : d.reach) * (rc.me.stun > 0 ? 0.5 : 1);
   const dx = Math.abs(b.x - rc.me.x);
   const low = b.y > RCG.GROUND - 210;
-  if (dive && !rc.me.air) { rc.me.dive = 0.34; rc.stamina = clamp(rc.stamina - 3.4, 0, 100); }
+  if (dive && !rc.me.air) { rc.me.dive = 0.34; rc.stamina = clamp(rc.stamina - 2.2, 0, 100); }
   if (low && dx < reach && b.y < RCG.GROUND - 14) {
     const q = clamp(1 - dx / (reach * 1.35), 0.18, 1) * (dive ? 0.94 : 1);
     rcDigSuccess(q);
@@ -10589,7 +10589,7 @@ function rcTryDefend(dive) {
 
 function rcDigSuccess(q) {
   if (!rc.pend || rc.pend.isDone()) return;
-  rc.stamina = clamp(rc.stamina - 1.6, 0, 100);
+  rc.stamina = clamp(rc.stamina - 1.0, 0, 100);
   if (rc.ball.shot) rc.ball.shot = null;
   rc.ball.mode = 'idle';
   rc.blockArmed = false;
@@ -11251,7 +11251,7 @@ async function rcMatchLoop() {
     if (!rcOkState() || !w) return;
     if (w === 'me') rc.scoreMe++; else rc.scoreOpp++;
     rcFlash(w);
-    rc.stamina = clamp(rc.stamina - rnd(4, 7), 0, 100);
+    rc.stamina = clamp(rc.stamina - rnd(3, 5), 0, 100);
     if (rc.scoreMe >= rc.target || rc.scoreOpp >= rc.target) {
       if (!(await rcSleep(900))) return;
       rcFinish();
@@ -11289,7 +11289,10 @@ async function rcPlayRally(first) {
   rc.lastMsg = '';
   rc.ball.mode = 'idle';
   rc.ball.shot = null;
+  rc.ball.x = rc.server === 'me' ? rc.me.x + 22 : 664;
+  rc.ball.y = rc.server === 'me' ? RCG.GROUND - 92 : 292;
   rc.pend = null;
+  rc.digFailP = 0;
   rc.gauge.active = false;
   rc.gauge.charging = false;
   rc.phase = 'ready';
@@ -11477,16 +11480,21 @@ async function rcOppAttack(quality) {
   if (!rcOkState()) return null;
   const q = clamp(quality || 0.5, 0.15, 1);
   /* 서 있는 쪽 반대 코트로 흔들어 놓는다 */
-  const away = rc.me.x < 235 ? rnd(252, 372) : rnd(92, 206);
-  const landX = clamp(Math.random() < 0.6 ? away : rnd(96, 372), 92, 372);
+  const away = rc.me.x < 235 ? rnd(246, 332) : rnd(104, 200);
+  const landX = clamp(Math.random() < 0.6 ? away : rnd(104, 332), 100, 334);
   const blockable = Math.random() < 0.66;
-  const from = { x: RCG.NET_X + 58, y: 214 };
   const miss = Math.random() < 0.07;
+  const from = { x: RCG.NET_X + 44, y: 212 };
+  const to = { x: miss ? 790 : landX, y: miss ? RCG.GROUND - 10 : RCG.GROUND - 8 };
+  /* 네트를 넘는 높이를 계산해 궤적을 잡는다 — 자기 네트에 걸리지 않게 */
+  const sN = clamp((RCG.NET_X - from.x) / ((to.x - from.x) || 1), 0.03, 0.97);
+  const yLin = from.y + (to.y - from.y) * sN;
+  const arc = clamp((yLin - (RCG.NET_TOP - 46)) / Math.max(0.14, 4 * sN * (1 - sN)), 24, 170);
   rc.msg = rcT('상대 스파이크!', 'Their spike!');
   rc.msgT = 1.0;
   return await rcDefendIncoming({
-    from: from, to: { x: miss ? 790 : landX, y: miss ? RCG.GROUND - 10 : RCG.GROUND - 8 },
-    arc: 30, dur: 0.86 + (1 - q) * 0.14, blockable: blockable, type: 'attack',
+    from: from, to: to,
+    arc: arc, dur: 0.88 + (1 - q) * 0.14, blockable: blockable, type: 'attack',
     miss: miss,
     power: 0.35 + q * 0.45 + (rc.oppRating - 70) * 0.006
   });
