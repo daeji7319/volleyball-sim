@@ -5701,6 +5701,11 @@ function hubHTML() {
   }
   actHTML += '<button class="act" data-act="hof">' + icon('trophy') +
     '<div class="at">명예의 전당 · Top 10</div><div class="as">전체 유저 선수 랭킹 · 내 기록 등록</div></button>';
+  /* 리얼 코트 랠리 — 어느 단계에서든 바로 켜서 해 보는 사이드뷰 2D 연습 단판 */
+  actHTML += '<button class="act court" data-act="court">' + icon('match') +
+    '<div class="at">🏐 리얼 코트 랠리</div><div class="as">' +
+    (isEN() ? 'Side-view 2D rally · first to 5 · practice'
+      : '사이드뷰 2D 직접 플레이 · 5점 단판 · 연습') + '</div></button>';
 
   const stripCells =
     '<div class="cell' + (ovs ? ' gold' : '') + '"><div class="cv">' + salaryText() + '</div><div class="cs">연봉' + (ovs && G.salary ? ' · 약 ' + wonText(salaryKRW()) : '') + (G.stage === 'pro' && G.contractYears > 0 ? ' · ' + G.contractYears + '년 남음' : (G.stage === 'pro' && !isSemi() ? ' · FA 임박' : '')) + '</div></div>' +
@@ -5968,6 +5973,7 @@ function onAction(act) {
   else if (act === 'trade') doTradeRequest();
   else if (act === 'shop') openShop();
   else if (act === 'hof') openHofModal();
+  else if (act === 'court') openRealCourtHub();
   else if (act === 'leagueview') { UI.screen = 'league'; render(); }
 }
 
@@ -7293,7 +7299,7 @@ async function runClutch(tgt) {
   const list = TACTICS[G.pos].map(t => ({ t: t, p: tacticProb(t) }));
   const choice = await new Promise(res => renderClutch(list, res));
   const prob = choice.mgBonus != null ? clamp(choice.p + choice.mgBonus, 0.12, 0.97) : choice.p;
-  const ok = Math.random() < prob;
+  const ok = choice.forced != null ? !!choice.forced : (Math.random() < prob);
   G.clutchStat.n++;
   if (ok) {
     M.a++; M.lastWin = true;
@@ -7346,6 +7352,12 @@ function renderClutch(list, resolve) {
     '<div><div class="tn">🎮 직접 플레이로 승부</div>' +
     '<div class="td"><span class="tdinfo">' + POS[G.pos].name + ' 맞춤 미니게임 1판 · 성공 시 승부처 확률 대폭 상승!</span></div></div>' +
     '</button>' +
+    '<button class="tact" id="clutch-rc" style="border-color:rgba(52,211,153,.55);background:rgba(16,185,129,.12)">' +
+    '<div><div class="tn">🏐 리얼 코트 랠리로 직접 승부</div>' +
+    '<div class="td"><span class="tdinfo">' + (isEN()
+      ? 'Side-view 2D rally · first to 3 · win it to take the clutch point'
+      : '사이드뷰 2D 랠리 3점 단판 · 이기면 이 승부처를 가져옵니다') + '</span></div></div>' +
+    '</button>' +
     '</div>' +
     '</div>';
   /* 승부처 모달이 열린 동안은 빨리감기 버튼을 숨긴다 (backdrop-filter가 쓰이므로 오버레이를 붙이기 전에) */
@@ -7370,6 +7382,25 @@ function renderClutch(list, resolve) {
     if (sk) sk.style.display = skDisplay;
     el.remove();
     resolve({ t: base.t, p: base.p, mgBonus });
+  };
+  /* 사이드뷰 2D 리얼 코트 랠리 — 3점 단판 결과가 승부처 승패를 그대로 결정한다 */
+  const crc = el.querySelector('#clutch-rc');
+  if (crc) crc.onclick = async () => {
+    el.style.display = 'none';
+    let out = null;
+    try {
+      out = await rcOpen({ mode: 'clutch', oppShort: M.opp.short, oppRating: M.opp.rating });
+    } catch (e) { out = null; }
+    if (!out || out.win == null) {
+      /* 중간에 닫았으면 승부처 선택지로 되돌린다 — 결과를 잃지 않게 */
+      el.style.display = '';
+      if (sk) sk.style.display = 'none';
+      return;
+    }
+    const base = list[0];
+    if (sk) sk.style.display = skDisplay;
+    el.remove();
+    resolve({ t: base.t, p: base.p, mgBonus: 0, forced: !!out.win });
   };
 }
 
@@ -10196,6 +10227,1505 @@ function openHofModal(initFilter) {
     hofSyncPlayer(true).then(() => loadList());
   } else {
     loadList();
+  }
+}
+
+/* ============================================================================
+   🏐 리얼 코트 랠리 (Real Court Rally) — 사이드뷰 2D 랠리 미니게임
+   · 코트를 옆에서 본 시점에서 3:3 랠리를 직접 플레이한다.
+   · 서브(파워 게이지) → 상대 공격 → 리시브/블로킹 → 세터 토스 → 스파이크/페인트.
+   · 내 선수의 스파이크·점프·서브·리시브·블로킹·체력이 이동 속도·점프 높이·판정에 반영된다.
+   ========================================================================== */
+const RCG = {
+  W: 800, H: 500, GROUND: 430,
+  NET_X: 400, NET_TOP: 270,
+  L_BASE: 44, R_BASE: 756, L_ATK: 272, R_ATK: 528,
+  BALL_R: 13, BODY: 132, PGRAV: 1150,
+  SWEET: 0.62
+};
+let rc = null;
+
+function rcT(ko, en) { return isEN() ? en : ko; }
+function rcOkState() { return !!(rc && !rc.closed); }
+
+/* 내 선수 능력치 → 미니게임 실제 수치 */
+function rcDerive() {
+  const st = (G && G.stats) || { spike: 50, serve: 50, receive: 50, block: 50, stamina: 50, mental: 50 };
+  const hgt = (G && G.height) || ((G && G.gender === 'F') ? 176 : 186);
+  const hFac = clamp((hgt - 168) / 26, 0, 1);            /* 168cm → 0, 194cm → 1 */
+  const stm = clamp(rc ? rc.stamina : 100, 0, 100) / 100;
+  const fat = clamp((G && G.fatigue) || 0, 0, 100);
+  const speed = (208 + st.receive * 0.48 + st.stamina * 0.86) * (0.84 + 0.16 * stm) * (1 - fat * 0.0012);
+  const jumpH = clamp((44 + st.spike * 0.30 + st.block * 0.22 + hFac * 14) * (0.88 + 0.12 * stm), 28, 104);
+  return {
+    speed: speed,
+    jumpH: jumpH,
+    jumpV: Math.sqrt(2 * RCG.PGRAV * jumpH),
+    hand: 146 + hFac * 16 + st.block * 0.10,   /* 발 기준 손끝 높이 */
+    reach: 40 + st.receive * 0.30,             /* 좌우 리시브 범위 */
+    dive: 66 + st.receive * 0.36,
+    spike: st.spike, serve: st.serve, block: st.block, receive: st.receive,
+    stamina: st.stamina, mental: st.mental
+  };
+}
+
+/* 서브 게이지 → 서브 품질 (초록 구간 정확도 + 서브 능력치) */
+function rcServeQuality(c) {
+  const d = rcDerive();
+  const half = 0.13 + d.serve * 0.0016;
+  const acc = clamp(1 - Math.abs(c - RCG.SWEET) / (half * 1.45), 0, 1);
+  const over = Math.max(0, c - 1.06);
+  return clamp(acc * (0.72 + d.serve * 0.0028) - over * 0.7, 0, 1);
+}
+
+/* 연기(resolve) 헬퍼 — 먼저 끝난 쪽만 유효하다 */
+function rcDefer() {
+  let done = false, res = null;
+  const p = new Promise(r => { res = r; });
+  return {
+    p: p,
+    isDone() { return done; },
+    resolve(v) { if (done) return; done = true; res(v); }
+  };
+}
+
+function rcSleep(ms) {
+  return new Promise(res => {
+    if (!rcOkState()) { res(false); return; }
+    const t = setTimeout(() => { if (rc) rc.timers.delete(t); res(rcOkState()); }, ms);
+    rc.timers.add(t);
+  });
+}
+
+/* ------------------------------------------------------------- HTML/CSS -- */
+function rcBuildDom(o) {
+  const mode = o.mode;
+  const target = o.target;
+  const wrap = document.createElement('div');
+  wrap.className = 'rc-wrap';
+  wrap.innerHTML =
+    '<div class="rc-inner">' +
+      '<div class="rc-head">' +
+        '<span class="rc-tag">🏐 ' + rcT('리얼 코트 랠리', 'Real Court Rally') + '</span>' +
+        '<span class="rc-mode">' + (mode === 'clutch'
+          ? rcT('승부처 · ' + target + '점 단판', 'Clutch · first to ' + target)
+          : rcT(target + '점 단판 · 연습', 'First to ' + target + ' · practice')) + '</span>' +
+        '<button type="button" class="rc-x" id="rc-x" aria-label="' + rcT('닫기', 'Close') + '">✕</button>' +
+      '</div>' +
+      '<div class="rc-board">' +
+        '<div class="rc-side me"><span class="rc-nm" id="rc-mynm"></span><span class="rc-no" id="rc-myno"></span></div>' +
+        '<div class="rc-sc"><b id="rc-sm">0</b><i>:</i><b id="rc-so">0</b></div>' +
+        '<div class="rc-side opp"><span class="rc-nm" id="rc-oppnm"></span><span class="rc-no">AI</span></div>' +
+      '</div>' +
+      '<div class="rc-stam"><i id="rc-stam"></i></div>' +
+      '<div class="rc-stage guided" id="rc-stage">' +
+        '<canvas id="rc-cv"></canvas>' +
+        '<div class="rc-guide" id="rc-guide">' +
+          '<div class="rc-g-ttl">' + rcT('리얼 코트 랠리', 'Real Court Rally') + '</div>' +
+          '<div class="rc-g-sub">' + (mode === 'clutch'
+            ? rcT('이 랠리를 이기면 승부처를 가져옵니다.', 'Win this rally and take the clutch point.')
+            : rcT('사이드뷰 코트에서 3:3 랠리를 직접 플레이합니다.', 'Play out a 3-on-3 rally on a side-view court.')) + '</div>' +
+          '<ul class="rc-g-list">' +
+            '<li><b>' + rcT('이동', 'Move') + '</b> ◀ ▶ ' + rcT('버튼 · PC ← → / A D', 'buttons · PC ← → / A D') + '</li>' +
+            '<li><b>' + rcT('서브', 'Serve') + '</b> ' + rcT('누르고 있다가 초록 구간에서 놓기 · PC Space', 'hold and release in the green zone · PC Space') + '</li>' +
+            '<li><b>' + rcT('리시브', 'Dig') + '</b> ' + rcT('노란 낙하 링으로 이동해 액션 버튼', 'move to the yellow mark, press the action button') + '</li>' +
+            '<li><b>' + rcT('스파이크', 'Spike') + '</b> ' + rcT('공이 내려올 때 점프 → 다시 눌러 강타 · S = 페인트', 'jump as it drops, press again to hit · S = tip') + '</li>' +
+            '<li><b>' + rcT('블로킹', 'Block') + '</b> ' + rcT('상대 스파이크 타이밍에 네트 앞 점프', 'jump at the net on their swing') + '</li>' +
+          '</ul>' +
+          '<div class="rc-g-stats" id="rc-g-stats"></div>' +
+          '<button type="button" class="rc-start" id="rc-start">▶ ' + rcT('시작하기', 'Start') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="rc-hint" id="rc-hint"></div>' +
+      '<div class="rc-gauge" id="rc-gauge"><div class="rc-gsweet" id="rc-gsweet"></div><i id="rc-gcur"></i></div>' +
+      '<div class="rc-pad">' +
+        '<button type="button" class="rc-mv" data-k="left" aria-label="' + rcT('왼쪽으로 이동', 'Move left') + '">◀</button>' +
+        '<button type="button" class="rc-mv" data-k="right" aria-label="' + rcT('오른쪽으로 이동', 'Move right') + '">▶</button>' +
+        '<button type="button" class="rc-main" data-k="primary"><b id="rc-p-lbl">' + rcT('서브', 'Serve') + '</b><span id="rc-p-sub">' + rcT('누르고 놓기', 'hold & release') + '</span></button>' +
+        '<button type="button" class="rc-alt" data-k="secondary"><b id="rc-s-lbl">' + rcT('페인트', 'Tip') + '</b><span id="rc-s-sub">' + rcT('연타', 'soft') + '</span></button>' +
+      '</div>' +
+    '</div>';
+  return wrap;
+}
+
+/* ------------------------------------------------------------------ open -- */
+function rcOpen(opts) {
+  const o = opts || {};
+  return new Promise(resolve => {
+    if (rc && !rc.closed) rcClose({ closed: true });
+    const mode = o.mode === 'clutch' ? 'clutch' : 'hub';
+    const target = mode === 'clutch' ? 3 : 5;
+    let oppName = o.oppShort || '';
+    let oppRating = Number(o.oppRating) || 74;
+    if (!oppName) {
+      try {
+        const op = chooseOpponent(matchKind());
+        oppName = op.short || op.name || '';
+        oppRating = Number(op.rating) || 74;
+      } catch (e) { oppName = ''; }
+    }
+    if (!oppName) oppName = rcT('도전 팀', 'Rival VC');
+
+    const wrap = rcBuildDom({ mode: mode, target: target });
+    document.body.appendChild(wrap);
+
+    rc = {
+      el: wrap,
+      cv: wrap.querySelector('#rc-cv'),
+      ctx: wrap.querySelector('#rc-cv').getContext('2d'),
+      mode: mode, target: target, oppName: oppName, oppRating: clamp(oppRating, 55, 95),
+      scoreMe: 0, scoreOpp: 0,
+      phase: 'guide', server: 'me',
+      me: { x: 200, y: RCG.GROUND, vy: 0, air: false, face: 1, stun: 0, dive: 0, arms: 0 },
+      mate: { x: 96, y: RCG.GROUND, face: 1 },
+      setter: { x: 292, y: RCG.GROUND, face: 1 },
+      opps: [{ x: 468, y: RCG.GROUND, face: -1 }, { x: 560, y: RCG.GROUND, face: -1 }, { x: 648, y: RCG.GROUND, face: -1 }],
+      ball: { x: 220, y: RCG.GROUND - 150, vx: 0, vy: 0, mode: 'idle', shot: null },
+      trail: [],
+      stamina: 100,
+      gauge: { active: false, charging: false, c: 0 },
+      keys: { left: false, right: false },
+      pend: null,
+      land: null,
+      blockable: false,
+      blockArmed: false,
+      netHit: false,
+      digQ: 1,
+      flash: 0, flashTxt: '', flashKind: '',
+      msg: '', msgT: 0,
+      stats: { ace: 0, kill: 0, tip: 0, block: 0, dig: 0, fault: 0 },
+      timers: new Set(),
+      raf: 0, last: 0, closed: false, done: resolve,
+      scale: 1, dpr: 1, cssW: 360, cssH: 225, clock: 0,
+      dom: {}
+    };
+
+    wrap.querySelector('#rc-mynm').textContent = (G && G.name) || rcT('내 선수', 'My player');
+    wrap.querySelector('#rc-myno').textContent = 'No.' + ((G && (G.number != null ? G.number : G.jersey)) || 7);
+    wrap.querySelector('#rc-oppnm').textContent = oppName;
+    rc.dom = {
+      sm: wrap.querySelector('#rc-sm'), so: wrap.querySelector('#rc-so'),
+      stam: wrap.querySelector('#rc-stam'), hint: wrap.querySelector('#rc-hint'),
+      gauge: wrap.querySelector('#rc-gauge'), gsweet: wrap.querySelector('#rc-gsweet'),
+      gcur: wrap.querySelector('#rc-gcur'),
+      plbl: wrap.querySelector('#rc-p-lbl'), psub: wrap.querySelector('#rc-p-sub'),
+      slbl: wrap.querySelector('#rc-s-lbl'), ssub: wrap.querySelector('#rc-s-sub'),
+      main: wrap.querySelector('[data-k="primary"]'), alt: wrap.querySelector('[data-k="secondary"]')
+    };
+
+    const stEl = wrap.querySelector('#rc-g-stats');
+    if (stEl) {
+      const d0 = rcDerive();
+      stEl.innerHTML =
+        '<span>' + rcT('스파이크', 'Spike') + ' <b>' + Math.round(d0.spike) + '</b></span>' +
+        '<span>' + rcT('서브', 'Serve') + ' <b>' + Math.round(d0.serve) + '</b></span>' +
+        '<span>' + rcT('리시브', 'Receive') + ' <b>' + Math.round(d0.receive) + '</b></span>' +
+        '<span>' + rcT('블로킹', 'Block') + ' <b>' + Math.round(d0.block) + '</b></span>' +
+        '<span>' + rcT('점프', 'Jump') + ' <b>' + Math.round(d0.jumpH) + '</b></span>' +
+        '<span>' + rcT('스피드', 'Speed') + ' <b>' + Math.round(d0.speed) + '</b></span>';
+    }
+
+    wrap.querySelectorAll('[data-k]').forEach(btn => {
+      const k = btn.dataset.k;
+      btn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        try { btn.setPointerCapture(e.pointerId); } catch (err) { /* 구형 브라우저 */ }
+        rcInputDown(k);
+      });
+      btn.addEventListener('pointerup', e => { e.preventDefault(); rcInputUp(k); });
+      btn.addEventListener('pointercancel', () => rcInputUp(k));
+      btn.addEventListener('contextmenu', e => e.preventDefault());
+    });
+    wrap.querySelector('#rc-x').onclick = () => rcClose({ closed: true, win: null });
+    wrap.querySelector('#rc-start').onclick = () => {
+      const stage = wrap.querySelector('#rc-stage');
+      if (stage) stage.classList.remove('guided');
+      wrap.querySelector('#rc-guide').classList.add('hide');
+      rcSize();
+      rcStart();
+    };
+
+    document.addEventListener('keydown', rcKeyHandlers.down);
+    document.addEventListener('keyup', rcKeyHandlers.up);
+    window.addEventListener('resize', rcSize);
+    try { document.documentElement.style.overflow = 'hidden'; } catch (e) { /* noop */ }
+
+    rcSize();
+    rc.last = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    rc.raf = requestAnimationFrame(rcLoop);
+
+    /* 테스트용 최소 상태 조회 훅 (닫으면 사라진다) */
+    if (typeof window !== 'undefined') {
+      window.__vbRc = () => (rc && !rc.closed ? {
+        phase: rc.phase, scoreMe: rc.scoreMe, scoreOpp: rc.scoreOpp, target: rc.target,
+        ball: { x: Math.round(rc.ball.x), y: Math.round(rc.ball.y), mode: rc.ball.mode },
+        me: { x: Math.round(rc.me.x), y: Math.round(rc.me.y), air: rc.me.air },
+        stamina: Math.round(rc.stamina), stats: Object.assign({}, rc.stats),
+        land: rc.land ? Math.round(rc.land.x) : null
+      } : null);
+    }
+    rcDraw();
+    rcHud();
+  });
+}
+
+/* ---------------------------------------------------------------- sizing -- */
+function rcSize() {
+  if (!rcOkState() || !rc.cv) return;
+  const cv = rc.cv;
+  const w = cv.clientWidth || 360;
+  const h = Math.round(w * RCG.H / RCG.W);
+  const dpr = Math.min(2.5, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  cv.style.height = h + 'px';
+  rc.scale = (w * dpr) / RCG.W;
+  rc.dpr = dpr;
+  rc.cssW = w;
+  rc.cssH = h;
+}
+
+/* ----------------------------------------------------------------- input -- */
+function rcInputDown(k) {
+  if (!rcOkState()) return;
+  if (k === 'left') { rc.keys.left = true; return; }
+  if (k === 'right') { rc.keys.right = true; return; }
+  if (k === 'primary') { rcPrimaryDown(); return; }
+  if (k === 'secondary') { rcSecondaryDown(); return; }
+}
+function rcInputUp(k) {
+  if (!rcOkState()) return;
+  if (k === 'left') { rc.keys.left = false; return; }
+  if (k === 'right') { rc.keys.right = false; return; }
+  if (k === 'primary') { rcPrimaryUp(); return; }
+}
+
+const rcKeyHandlers = {
+  down(e) {
+    if (!rcOkState()) return;
+    if (e.key === 'Escape') { rcClose({ closed: true, win: null }); return; }
+    if (rc.phase === 'guide' || rc.phase === 'idle') return;
+    const c = e.code;
+    if (c === 'ArrowLeft' || c === 'KeyA') { rc.keys.left = true; e.preventDefault(); return; }
+    if (c === 'ArrowRight' || c === 'KeyD') { rc.keys.right = true; e.preventDefault(); return; }
+    if (c === 'Space' || c === 'KeyW' || c === 'ArrowUp') {
+      e.preventDefault();
+      if (!e.repeat) rcPrimaryDown();
+      return;
+    }
+    if (c === 'KeyS' || c === 'ArrowDown') {
+      e.preventDefault();
+      if (!e.repeat) rcSecondaryDown();
+    }
+  },
+  up(e) {
+    if (!rcOkState()) return;
+    const c = e.code;
+    if (c === 'ArrowLeft' || c === 'KeyA') { rc.keys.left = false; return; }
+    if (c === 'ArrowRight' || c === 'KeyD') { rc.keys.right = false; return; }
+    if (c === 'Space' || c === 'KeyW' || c === 'ArrowUp') { rcPrimaryUp(); }
+  }
+};
+
+function rcPrimaryDown() {
+  if (!rcOkState()) return;
+  if (rc.gauge.active) { rc.gauge.charging = true; return; }
+  const ph = rc.phase;
+  if (ph === 'defend') { rcTryDefend(false); return; }
+  if (ph === 'attack') { rcAttackPress(false); }
+}
+function rcPrimaryUp() {
+  if (!rcOkState()) return;
+  if (rc.gauge.active && rc.gauge.charging) {
+    rc.gauge.charging = false;
+    rc.gauge.active = false;
+    const d = rc.pend;
+    if (d) d.resolve(rc.gauge.c);
+  }
+}
+function rcSecondaryDown() {
+  if (!rcOkState()) return;
+  if (rc.phase === 'attack') { rcAttackPress(true); return; }
+  if (rc.phase === 'defend') { rcTryDefend(true); }
+}
+
+function rcJump() {
+  if (!rcOkState() || rc.me.air || rc.me.stun > 0) return;
+  const d = rcDerive();
+  rc.me.air = true;
+  rc.me.vy = -d.jumpV;
+  rc.me.arms = 1;
+  rc.stamina = clamp(rc.stamina - 2.2, 0, 100);
+}
+
+/* 리시브 / 블로킹 시도 */
+function rcTryDefend(dive) {
+  if (!rcOkState()) return;
+  const d = rcDerive();
+  const b = rc.ball;
+  if (rc.blockable && !rc.me.air && rc.me.x > RCG.NET_X - 132 && b.mode === 'shot') {
+    rcJump();
+    rc.blockArmed = true;
+    rc.msg = rcT('블로킹 점프!', 'Block jump!');
+    rc.msgT = 0.9;
+    return;
+  }
+  const reach = (dive ? d.dive : d.reach) * (rc.me.stun > 0 ? 0.5 : 1);
+  const dx = Math.abs(b.x - rc.me.x);
+  const low = b.y > RCG.GROUND - 210;
+  if (dive && !rc.me.air) { rc.me.dive = 0.34; rc.stamina = clamp(rc.stamina - 3.4, 0, 100); }
+  if (low && dx < reach && b.y < RCG.GROUND - 14) {
+    const q = clamp(1 - dx / (reach * 1.35), 0.18, 1) * (dive ? 0.94 : 1);
+    rcDigSuccess(q);
+    return;
+  }
+  if (low && dx < reach * 1.75) { rcDigSuccess(0.34); return; }
+  rc.me.stun = 0.24;
+  rc.msg = b.y < RCG.GROUND - 210
+    ? rcT('공이 아직 높습니다', 'Ball is still high')
+    : rcT('거리가 멉니다 · 더 붙으세요', 'Too far — close in');
+  rc.msgT = 0.9;
+}
+
+function rcDigSuccess(q) {
+  if (!rc.pend || rc.pend.isDone()) return;
+  rc.stamina = clamp(rc.stamina - 1.6, 0, 100);
+  if (rc.ball.shot) rc.ball.shot = null;
+  rc.ball.mode = 'idle';
+  rc.blockArmed = false;
+  /* 상대 타구가 강하면 손에 맞고도 떨어질 수 있다 */
+  const d = rcDerive();
+  const pFail = clamp(0.05 + (rc.digFailP || 0) * 0.24 - (d.receive - 50) * 0.0034 - q * 0.14, 0.015, 0.30);
+  if (Math.random() < pFail) {
+    rc.pend.resolve({ type: 'digfail', q: q });
+    return;
+  }
+  rc.pend.resolve({ type: 'dig', q: q });
+}
+
+/* 스파이크 / 페인트 */
+function rcAttackPress(tip) {
+  if (!rcOkState()) return;
+  const d = rcDerive();
+  const b = rc.ball;
+  if (!rc.me.air) {
+    rcJump();
+    rc.msg = rcT('점프! 공이 내려오면 다시 누르세요', 'Jump! Press again as it drops');
+    rc.msgT = 0.9;
+    return;
+  }
+  const dx = Math.abs(b.x - rc.me.x);
+  if (dx > d.reach * 1.6) {
+    rc.msg = rcT('공에서 너무 멉니다', 'Too far from the ball');
+    rc.msgT = 0.7;
+    return;
+  }
+  const handY = rc.me.y - d.hand;
+  const ideal = handY + 26;
+  const diff = b.y - ideal;
+  if (diff < -74 || diff > 98) {
+    rc.msg = diff < 0
+      ? rcT('아직 높습니다 · 조금 기다리세요', 'Still high — wait a beat')
+      : rcT('너무 늦었습니다', 'Too late');
+    rc.msgT = 0.7;
+    return;
+  }
+  const hq = clamp(1 - Math.abs(diff) / 88, 0, 1);
+  if (!rc.pend || rc.pend.isDone()) return;
+  rc.ball.mode = 'idle';
+  rc.ball.shot = null;
+  rc.pend.resolve({ type: b.y > RCG.NET_TOP - 20 ? 'low' : 'hit', q: hq, tip: !!tip });
+}
+
+/* ------------------------------------------------------------------ loop -- */
+function rcLoop(now) {
+  if (!rc || rc.closed) return;
+  const dt = Math.min(0.034, Math.max(0.001, (now - rc.last) / 1000));
+  rc.last = now;
+  rc.clock = (rc.clock || 0) + dt;
+  rcUpdate(dt);
+  rcDraw();
+  rcHud();
+  rc.raf = requestAnimationFrame(rcLoop);
+}
+
+function rcUpdate(dt) {
+  const d = rcDerive();
+  const me = rc.me;
+
+  if (me.stun > 0) me.stun = Math.max(0, me.stun - dt);
+  if (me.dive > 0) me.dive = Math.max(0, me.dive - dt);
+  const dir = (rc.keys.right ? 1 : 0) - (rc.keys.left ? 1 : 0);
+  if (dir) me.face = dir;
+  if (dir && me.stun <= 0) {
+    const sp = d.speed * (me.air ? 0.86 : 1) * (me.dive > 0 ? 1.45 : 1);
+    me.x = clamp(me.x + dir * sp * dt, RCG.L_BASE + 12, RCG.NET_X - 30);
+  }
+  if (me.air) {
+    me.vy += RCG.PGRAV * dt;
+    me.y += me.vy * dt;
+    if (me.y >= RCG.GROUND) { me.y = RCG.GROUND; me.air = false; me.vy = 0; me.arms = 0; }
+  }
+  /* 세터는 토스·세트 때 네트 쪽으로 붙는다 */
+  const setterWant = (rc.phase === 'toss' || rc.phase === 'set') ? 280 : 306;
+  rc.setter.x += clamp(setterWant - rc.setter.x, -90 * dt, 90 * dt);
+  rc.mate.x += clamp((rc.phase === 'defend' ? 128 : 104) - rc.mate.x, -70 * dt, 70 * dt);
+
+  /* 게이지 충전 */
+  if (rc.gauge.active && rc.gauge.charging) {
+    rc.gauge.c = Math.min(1.3, rc.gauge.c + dt / 0.92);
+  }
+
+  /* 공 */
+  const b = rc.ball;
+  if (b.mode === 'shot' && b.shot) {
+    const sh = b.shot;
+    sh.t += dt;
+    const s = Math.min(1, sh.t / sh.dur);
+    const prevX = b.x;
+    const next = rcShotPos(sh, s);
+    if (sh.type === 'serve' || sh.type === 'attack' || sh.type === 'tip') {
+      if ((prevX - RCG.NET_X) * (next.x - RCG.NET_X) < 0) {
+        const sn = clamp((RCG.NET_X - sh.from.x) / ((sh.to.x - sh.from.x) || 1), 0, 1);
+        const yn = rcShotPos(sh, sn).y;
+        if (yn > RCG.NET_TOP + 2) {
+          rc.netHit = true;
+          const fin = sh;
+          b.mode = 'idle';
+          b.shot = null;
+          b.x = RCG.NET_X;
+          b.y = RCG.NET_TOP + 8;
+          if (fin._res) fin._res(false);
+          if (rc.pend && !rc.pend.isDone()) rc.pend.resolve({ type: 'net' });
+          return;
+        }
+      }
+    }
+    b.x = next.x;
+    b.y = next.y;
+    rcPushTrail();
+    if (s >= 1) {
+      const fin = sh;
+      b.mode = 'idle';
+      b.shot = null;
+      if (fin._res) fin._res(true);
+    }
+  } else if (b.mode === 'drop') {
+    b.vy += 680 * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    rcPushTrail();
+    if (b.y >= RCG.GROUND - RCG.BALL_R) {
+      b.y = RCG.GROUND - RCG.BALL_R;
+      b.mode = 'idle';
+      if (rc.pend && !rc.pend.isDone()) rc.pend.resolve({ type: 'floor' });
+    }
+  } else if (b.mode === 'held') {
+    b.x = rc.me.x + 22;
+    b.y = rc.me.y - 92;
+  }
+
+  /* 블로킹 접촉 */
+  if (rc.blockArmed && me.air && b.mode === 'shot' && b.shot && b.shot.type === 'attack') {
+    if (Math.abs(b.x - RCG.NET_X) < 36 && b.y < RCG.NET_TOP + 8 && b.y > RCG.NET_TOP - 120) {
+      rc.blockArmed = false;
+      const hands = me.y - d.hand;
+      const tq = clamp((RCG.NET_TOP - hands) / 66, 0, 1);
+      if (rc.pend && !rc.pend.isDone()) {
+        b.mode = 'idle';
+        b.shot = null;
+        rc.pend.resolve({ type: 'block', q: tq });
+      }
+    }
+  }
+
+  if (rc.flash > 0) rc.flash = Math.max(0, rc.flash - dt * 1.15);
+  if (rc.msgT > 0) {
+    rc.msgT = Math.max(0, rc.msgT - dt);
+    if (rc.msgT === 0) rc.msg = '';
+  }
+}
+
+function rcPushTrail() {
+  const b = rc.ball;
+  const last = rc.trail[rc.trail.length - 1];
+  if (!last || Math.abs(last.x - b.x) + Math.abs(last.y - b.y) > 5) {
+    rc.trail.push({ x: b.x, y: b.y, a: 1 });
+    if (rc.trail.length > 16) rc.trail.shift();
+  }
+  for (let i = 0; i < rc.trail.length; i++) rc.trail[i].a = Math.max(0, rc.trail[i].a - 0.04);
+}
+
+/* --------------------------------------------------------------- 공 궤적 -- */
+function rcShotPos(sh, s) {
+  const x = sh.from.x + (sh.to.x - sh.from.x) * s;
+  const y = sh.from.y + (sh.to.y - sh.from.y) * s - sh.arc * 4 * s * (1 - s);
+  return { x: x, y: y };
+}
+
+function rcLaunch(from, to, arc, dur, type) {
+  const sh = { from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, arc: arc, dur: dur, t: 0, type: type, _res: null };
+  sh.p = new Promise(r => { sh._res = r; });
+  rc.ball.mode = 'shot';
+  rc.ball.shot = sh;
+  rc.ball.x = from.x;
+  rc.ball.y = from.y;
+  rc.trail = [];
+  return sh;
+}
+
+/* ---------------------------------------------------------------- render -- */
+function rcRound(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
+function rcPerson(p, o) {
+  const ctx = rc.ctx;
+  const h = RCG.BODY * (o.scale || 1);
+  const x = p.x, feet = p.y;
+  const hip = feet - h * 0.47;
+  const shY = feet - h * 0.82;
+  const headY = feet - h * 0.925;
+  const headR = h * 0.088;
+  const jersey = o.jersey || '#60a5fa';
+  const pants = o.pants || '#0f1a2b';
+  const skin = o.skin || '#e3bd9c';
+  const face = p.face || 1;
+  const armsUp = !!o.armsUp;
+
+  /* 그림자 */
+  const off = clamp((RCG.GROUND - feet) / 90, 0, 1);
+  ctx.save();
+  ctx.globalAlpha = 0.32 * (1 - off * 0.55);
+  ctx.fillStyle = '#02060d';
+  ctx.beginPath();
+  ctx.ellipse(x, RCG.GROUND + 2, h * 0.27 * (1 - off * 0.25), 7 * (1 - off * 0.3), 0, 0, 7);
+  ctx.fill();
+  ctx.restore();
+
+  /* 다리 */
+  ctx.strokeStyle = pants;
+  ctx.lineWidth = h * 0.078;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - h * 0.045, hip);
+  ctx.lineTo(x - h * 0.062 + (o.dive ? -h * 0.16 : 0), feet - 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + h * 0.045, hip);
+  ctx.lineTo(x + h * 0.062 + (o.dive ? h * 0.1 : 0), feet - 2);
+  ctx.stroke();
+
+  /* 몸통 */
+  rcRound(ctx, x - h * 0.108, shY, h * 0.216, hip - shY + h * 0.05, 6);
+  ctx.fillStyle = jersey;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(8,14,24,.55)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  /* 유니폼 어깨 포인트 */
+  ctx.fillStyle = 'rgba(255,255,255,.22)';
+  ctx.fillRect(x - h * 0.108, shY, h * 0.216, h * 0.028);
+
+  /* 팔 */
+  ctx.strokeStyle = skin;
+  ctx.lineWidth = h * 0.055;
+  if (armsUp) {
+    ctx.beginPath();
+    ctx.moveTo(x - h * 0.085, shY + h * 0.03);
+    ctx.lineTo(x - h * 0.10, shY - h * 0.34);
+    ctx.lineTo(x - h * 0.045, shY - h * 0.42);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + h * 0.085, shY + h * 0.03);
+    ctx.lineTo(x + h * 0.10, shY - h * 0.34);
+    ctx.lineTo(x + h * 0.045, shY - h * 0.42);
+    ctx.stroke();
+  } else if (o.dive) {
+    ctx.beginPath();
+    ctx.moveTo(x - h * 0.06, shY + h * 0.05);
+    ctx.lineTo(x - h * 0.24, shY + h * 0.30);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + h * 0.06, shY + h * 0.05);
+    ctx.lineTo(x + h * 0.20, shY + h * 0.24);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(x - h * 0.085, shY + h * 0.04);
+    ctx.lineTo(x - h * 0.13, hip + h * 0.02);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + h * 0.085, shY + h * 0.04);
+    ctx.lineTo(x + h * 0.13, hip + h * 0.02);
+    ctx.stroke();
+  }
+
+  /* 머리 */
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.arc(x + face * h * 0.008, headY, headR, 0, 7);
+  ctx.fill();
+  ctx.fillStyle = o.hair || '#221a15';
+  ctx.beginPath();
+  ctx.arc(x + face * h * 0.008, headY - headR * 0.18, headR * 1.02, Math.PI * 1.02, Math.PI * 2.02);
+  ctx.fill();
+
+  /* 등번호 */
+  if (o.no != null) {
+    ctx.fillStyle = 'rgba(8,14,24,.82)';
+    ctx.font = '700 ' + Math.round(h * 0.13) + 'px "Barlow Condensed", Pretendard, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(o.no), x, shY + (hip - shY) * 0.42);
+  }
+
+  /* 내 선수 강조 링 */
+  if (o.isMe) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(96,165,250,.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, RCG.GROUND + 3, h * 0.33, 10, 0, 0, 7);
+    ctx.stroke();
+    ctx.restore();
+    /* 이름표 — 발밑에 두어 머리 위 동작을 가리지 않는다 */
+    const label = o.label || '';
+    if (label) {
+      ctx.font = '700 13px Pretendard, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const bx = x - tw / 2 - 8, by = RCG.GROUND + 16;
+      ctx.fillStyle = 'rgba(8,14,24,.82)';
+      rcRound(ctx, bx, by, tw + 16, 19, 6);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(96,165,250,.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#dbeafe';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x, by + 10);
+    }
+  }
+}
+
+function rcDraw() {
+  if (!rc || !rc.ctx) return;
+  const ctx = rc.ctx;
+  const S = rc.scale || 1;
+  ctx.setTransform(S, 0, 0, S, 0, 0);
+  const W = RCG.W, H = RCG.H, GY = RCG.GROUND;
+
+  /* 배경 */
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0a1220');
+  bg.addColorStop(0.58, '#111d31');
+  bg.addColorStop(1, '#091120');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  /* 관중석 — 계단식 4열 */
+  for (let r = 0; r < 4; r++) {
+    ctx.fillStyle = r % 2 ? 'rgba(19,31,49,.72)' : 'rgba(15,25,40,.72)';
+    ctx.fillRect(0, 14 + r * 27, W, 25);
+    ctx.fillStyle = 'rgba(148,163,184,.13)';
+    ctx.fillRect(0, 39 + r * 27, W, 1);
+  }
+  for (let i = 0; i < 260; i++) {
+    const r = i % 4;
+    const x = (i * 59 + r * 17) % W;
+    const y = 18 + r * 27 + ((i * 13) % 12);
+    const a = 0.04 + ((i * 7) % 9) * 0.012;
+    ctx.fillStyle = 'rgba(203,213,225,' + a.toFixed(3) + ')';
+    ctx.fillRect(x, y, 4, 3);
+  }
+  ctx.fillStyle = 'rgba(8,14,26,.6)';
+  ctx.fillRect(0, 0, W, 14);
+  ctx.fillStyle = 'rgba(96,165,250,.14)';
+  ctx.fillRect(0, 122, W, 2);
+  /* 조명 */
+  const lg = ctx.createRadialGradient(W / 2, -80, 30, W / 2, -80, 540);
+  lg.addColorStop(0, 'rgba(96,165,250,.15)');
+  lg.addColorStop(1, 'rgba(96,165,250,0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, 0, W, GY);
+
+  /* 바닥 */
+  ctx.fillStyle = '#101c30';
+  ctx.fillRect(0, GY, W, H - GY);
+  ctx.fillStyle = '#1a2942';
+  ctx.fillRect(RCG.L_BASE - 8, GY, (RCG.R_BASE - RCG.L_BASE) + 16, 14);
+  ctx.fillStyle = 'rgba(203,213,225,.75)';
+  ctx.fillRect(RCG.L_BASE - 8, GY - 2, (RCG.R_BASE - RCG.L_BASE) + 16, 3);
+  ctx.fillStyle = 'rgba(148,163,184,.38)';
+  [RCG.L_ATK, RCG.R_ATK].forEach(x => ctx.fillRect(x, GY, 2, 13));
+  ctx.fillStyle = 'rgba(96,165,250,.22)';
+  ctx.fillRect(RCG.L_BASE - 8, GY + 13, (RCG.R_BASE - RCG.L_BASE) + 16, 2);
+
+  /* 사이드라인 광고 보드 — 코트 뒤쪽 깊이감 */
+  const bdX = RCG.L_BASE - 8, bdW = (RCG.R_BASE - RCG.L_BASE) + 16, bdY = GY - 46;
+  ctx.fillStyle = '#0d1a2c';
+  ctx.fillRect(bdX, bdY, bdW, 42);
+  for (let i = 0; i < 9; i++) {
+    const pw = bdW / 9;
+    ctx.fillStyle = i % 2 ? 'rgba(96,165,250,.055)' : 'rgba(148,163,184,.035)';
+    ctx.fillRect(bdX + i * pw + 2, bdY + 3, pw - 4, 36);
+  }
+  ctx.fillStyle = 'rgba(96,165,250,.22)';
+  ctx.fillRect(bdX, bdY, bdW, 2);
+  ctx.fillStyle = 'rgba(148,163,184,.18)';
+  ctx.fillRect(bdX, bdY + 40, bdW, 2);
+
+  /* 낙하 지점 링 */
+  if (rc.land) {
+    const pulse = 0.55 + 0.45 * Math.abs(Math.sin(rc.clock * 4));
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = 'rgba(251,191,36,.9)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.ellipse(rc.land.x, GY + 2, 30, 11, 0, 0, 7);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.ellipse(rc.land.x, GY + 2, 19, 7, 0, 0, 7);
+    ctx.stroke();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = 'rgba(251,191,36,.95)';
+    ctx.beginPath();
+    ctx.moveTo(rc.land.x - 9, GY - 46);
+    ctx.lineTo(rc.land.x + 9, GY - 46);
+    ctx.lineTo(rc.land.x, GY - 32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* 상대 팀 (3) */
+  rc.opps.forEach((p, i) => {
+    rcPerson(p, { jersey: i === 0 ? '#e2e8f0' : '#cbd5e1', pants: '#1e293b', hair: '#2b2118', no: 4 + i * 5, scale: 0.98 });
+  });
+
+  /* 내 팀 */
+  rcPerson(rc.mate, { jersey: '#3f7fbf', pants: '#0f1a2b', no: 9, scale: 0.97 });  rcPerson(rc.setter, { jersey: '#3f7fbf', pants: '#0f1a2b', no: 6, scale: 0.97, armsUp: rc.phase === 'dig' || rc.phase === 'set' });
+  const meNo = (G && (G.number != null ? G.number : G.jersey)) || 7;
+  rcPerson(rc.me, {
+    jersey: '#60a5fa', pants: '#0b1626', hair: '#1b1510', no: meNo, isMe: true,
+    armsUp: rc.me.arms || rc.phase === 'defend',
+    label: (G && G.name ? G.name : '') + ' No.' + meNo,
+    dive: rc.me.dive > 0
+  });
+
+  /* 네트 */
+  ctx.fillStyle = '#0c1424';
+  ctx.fillRect(RCG.NET_X - 4, RCG.NET_TOP - 8, 8, GY - RCG.NET_TOP + 8);
+  ctx.strokeStyle = 'rgba(203,213,225,.34)';
+  ctx.lineWidth = 1;
+  for (let y = RCG.NET_TOP; y < GY - 4; y += 9) {
+    ctx.beginPath();
+    ctx.moveTo(RCG.NET_X - 11, y);
+    ctx.lineTo(RCG.NET_X + 11, y);
+    ctx.stroke();
+  }
+  for (let x = -11; x <= 11; x += 11) {
+    ctx.beginPath();
+    ctx.moveTo(RCG.NET_X + x, RCG.NET_TOP);
+    ctx.lineTo(RCG.NET_X + x, GY);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(RCG.NET_X - 13, RCG.NET_TOP - 6, 26, 7);
+  ctx.fillStyle = 'rgba(96,165,250,.45)';
+  ctx.fillRect(RCG.NET_X - 13, RCG.NET_TOP + 1, 26, 2);
+
+  /* 공 궤적 */
+  rc.trail.forEach(p => {
+    if (p.a <= 0) return;
+    ctx.globalAlpha = p.a * 0.42;
+    ctx.fillStyle = '#93c5fd';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, RCG.BALL_R * 0.55, 0, 7);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  /* 공 그림자 */
+  const b = rc.ball;
+  const bh = clamp(1 - (RCG.GROUND - b.y) / 420, 0.2, 1);
+  ctx.save();
+  ctx.globalAlpha = 0.3 * bh;
+  ctx.fillStyle = '#02060d';
+  ctx.beginPath();
+  ctx.ellipse(b.x, GY + 2, RCG.BALL_R * 1.6 * bh, 5.5 * bh, 0, 0, 7);
+  ctx.fill();
+  ctx.restore();
+
+  /* 공 */
+  ctx.save();
+  ctx.shadowColor = 'rgba(147,197,253,.55)';
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, RCG.BALL_R, 0, 7);
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#3b82f6';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(b.x - 1, b.y, RCG.BALL_R * 0.96, -1.15, 1.15);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(b.x + 1, b.y, RCG.BALL_R * 0.96, Math.PI - 1.05, Math.PI + 1.05);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(59,130,246,.75)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(b.x, b.y + 2, RCG.BALL_R * 0.7, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.stroke();
+
+  /* 공격 타이밍 링 */
+  if (rc.phase === 'attack' && !rc.me.air) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(52,211,153,.55)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, RCG.BALL_R + 13, 0, 7);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* 서브 게이지 (캔버스 위 인라인) */
+  if (rc.gauge.active) {
+    const gw = 150, gx = clamp(rc.me.x - gw / 2, 20, W - gw - 20), gy = RCG.GROUND - 190;
+    ctx.fillStyle = 'rgba(8,14,24,.85)';
+    rcRound(ctx, gx - 4, gy - 4, gw + 8, 20, 8);
+    ctx.fill();
+    const half = 0.13 + rcDerive().serve * 0.0016;
+    const toPx = v => gx + (clamp(v, 0, 1.3) / 1.3) * gw;
+    ctx.fillStyle = 'rgba(52,211,153,.55)';
+    ctx.fillRect(toPx(RCG.SWEET - half), gy, toPx(RCG.SWEET + half) - toPx(RCG.SWEET - half), 12);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(toPx(rc.gauge.c) - 2, gy - 2, 4, 16);
+    ctx.strokeStyle = 'rgba(148,163,184,.45)';
+    ctx.lineWidth = 1;
+    rcRound(ctx, gx, gy, gw, 12, 5);
+    ctx.stroke();
+  }
+
+  /* 득점 플래시 */
+  if (rc.flash > 0) {
+    const a = Math.min(1, rc.flash);
+    ctx.fillStyle = 'rgba(6,11,20,' + (0.55 * a) + ')';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 52px Pretendard, system-ui, sans-serif';
+    ctx.fillStyle = rc.flashKind === 'me' ? '#34d399' : '#f87171';
+    ctx.fillText(rc.flashTxt || '', W / 2, H * 0.36);
+    ctx.font = '700 22px Pretendard, system-ui, sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(rc.scoreMe + ' : ' + rc.scoreOpp, W / 2, H * 0.36 + 52);
+    ctx.globalAlpha = 1;
+  }
+
+  /* 단계 라벨 */
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.font = '700 14px Pretendard, system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(148,163,184,.85)';
+  ctx.fillText(rcT('나', 'ME') + ' ◀', 14, 10);
+  ctx.textAlign = 'right';
+  ctx.fillText(rcT('상대', 'THEM') + ' ▶', W - 14, 10);
+  ctx.textAlign = 'left';
+}
+
+/* ------------------------------------------------------------------ HUD -- */
+function rcHintText() {
+  if (!rc || rc.closed) return '';
+  if (rc.msg && rc.msgT > 0) return rc.msg;
+  if (rc.gauge.active) return rcT('게이지가 초록 구간에 오면 놓으세요!', 'Release when the gauge reaches the green zone');
+  const b = rc.ball;
+  if (rc.phase === 'defend') {
+    if (rc.blockable && rc.me.x > RCG.NET_X - 132) return rcT('블로킹 찬스! 네트 앞에서 점프', 'Block chance — jump at the net');
+    return rcT('노란 낙하 링으로 이동해 리시브!', 'Move to the yellow mark and dig');
+  }
+  if (rc.phase === 'toss') return rcT('세터가 토스를 올립니다 · 공 아래로!', 'Setter is tossing — get under it');
+  if (rc.phase === 'attack') {
+    if (Math.abs(b.x - rc.me.x) > 62) return rcT('공 아래로 이동!', 'Move under the ball!');
+    if (!rc.me.air && b.mode === 'drop' && b.y > 150) return rcT('지금 점프!', 'Jump now!');
+    if (rc.me.air) return rcT('타이밍 맞춰 강타! (S = 페인트)', 'Time your hit! (S = tip)');
+    return rcT('점프로 타격 준비', 'Jump to attack');
+  }
+  if (rc.phase === 'serve') return rcT('버튼을 누르고 있다가 초록 구간에서 놓기', 'Hold the button, release in the green zone');
+  if (rc.phase === 'ready') return rcT('준비…', 'Ready…');
+  if (rc.phase === 'dig' || rc.phase === 'set') return rcT('연결 중…', 'Linking up…');
+  return '';
+}
+
+function rcHud() {
+  if (!rc || rc.closed || !rc.dom.sm) return;
+  const dm = rc.dom;
+  const mtxt = String(rc.scoreMe);
+  if (dm.sm.textContent !== mtxt) dm.sm.textContent = mtxt;
+  const otxt = String(rc.scoreOpp);
+  if (dm.so.textContent !== otxt) dm.so.textContent = otxt;
+  dm.stam.style.width = Math.round(rc.stamina) + '%';
+
+  const hint = rcHintText();
+  if (dm.hint.textContent !== hint) dm.hint.textContent = hint;
+
+  /* 게이지 */
+  const gOn = !!rc.gauge.active;
+  dm.gauge.classList.toggle('on', gOn);
+  if (gOn) {
+    const half = 0.13 + rcDerive().serve * 0.0016;
+    dm.gsweet.style.left = ((RCG.SWEET - half) / 1.3 * 100) + '%';
+    dm.gsweet.style.width = ((half * 2) / 1.3 * 100) + '%';
+    dm.gcur.style.left = (rc.gauge.c / 1.3 * 100) + '%';
+  }
+
+  /* 버튼 라벨 */
+  let pl = rcT('서브', 'Serve'), ps = rcT('누르고 놓기', 'hold & release');
+  let sl = rcT('페인트', 'Tip'), ss = rcT('연타', 'soft'), altOn = true;
+  const ph = rc.phase;
+  if (ph === 'defend') {
+    const blockChance = rc.blockable && rc.me.x > RCG.NET_X - 132;
+    pl = blockChance ? rcT('블로킹', 'Block') : rcT('리시브', 'Dig');
+    ps = blockChance ? rcT('네트 앞 점프', 'jump at net') : rcT('액션', 'action');
+    sl = rcT('다이빙', 'Dive');
+    ss = rcT('넓은 수비', 'wide reach');
+  } else if (ph === 'toss') {
+    pl = rcT('점프', 'Jump'); ps = rcT('타이밍', 'timing');
+    sl = rcT('페인트', 'Tip'); ss = rcT('연타', 'soft');
+  } else if (ph === 'attack') {
+    pl = rc.me.air ? rcT('스파이크', 'Spike') : rcT('점프', 'Jump');
+    ps = rc.me.air ? rcT('강타', 'power') : rcT('준비', 'wind up');
+    sl = rcT('페인트', 'Tip'); ss = rcT('연타', 'soft');
+  } else if (rc.gauge.active || ph === 'set') {
+    pl = rcT('서브', 'Serve'); ps = rcT('누르고 놓기', 'hold & release');
+    altOn = false;
+  } else if (ph === 'serve') {
+    pl = rcT('서브', 'Serve'); ps = rcT('누르고 놓기', 'hold & release');
+    altOn = false;
+  } else if (ph === 'guide' || ph === 'idle' || ph === 'dig' || ph === 'flight' || ph === 'ready') {
+    pl = rcT('대기', 'Wait'); ps = rcT('자동 연결', 'auto');
+    altOn = false;
+  }
+  if (dm.plbl.textContent !== pl) dm.plbl.textContent = pl;
+  if (dm.psub.textContent !== ps) dm.psub.textContent = ps;
+  if (dm.slbl.textContent !== sl) dm.slbl.textContent = sl;
+  if (dm.ssub.textContent !== ss) dm.ssub.textContent = ss;
+  dm.alt.classList.toggle('off', !altOn);
+  dm.main.classList.toggle('off', ph === 'guide' || ph === 'idle');
+  dm.main.classList.toggle('hot', ph === 'attack' || (ph === 'defend' && rc.blockable && rc.me.x > RCG.NET_X - 132));
+}
+
+/* -------------------------------------------------------------- 경기 흐름 -- */
+function rcStart() {
+  if (!rcOkState()) return;
+  rc.phase = 'idle';
+  rcMatchLoop();
+}
+
+async function rcMatchLoop() {
+  rc.server = 'me';
+  let first = true;
+  while (rcOkState()) {
+    const w = await rcPlayRally(first);
+    first = false;
+    if (!rcOkState() || !w) return;
+    if (w === 'me') rc.scoreMe++; else rc.scoreOpp++;
+    rcFlash(w);
+    rc.stamina = clamp(rc.stamina - rnd(4, 7), 0, 100);
+    if (rc.scoreMe >= rc.target || rc.scoreOpp >= rc.target) {
+      if (!(await rcSleep(900))) return;
+      rcFinish();
+      return;
+    }
+    if (!(await rcSleep(1150))) return;
+  }
+}
+
+function rcFlash(w) {
+  if (!rc) return;
+  rc.flash = 1;
+  rc.flashKind = w;
+  rc.flashTxt = w === 'me'
+    ? rcT('득점!', 'POINT!')
+    : rcT('실점', 'LOST');
+  if (!rc.lastMsg) rc.lastMsg = w === 'me' ? rcT('득점!', 'Point!') : rcT('실점', 'Point lost');
+}
+
+async function rcPlayRally(first) {
+  if (!rcOkState()) return null;
+  rc.trail = [];
+  rc.land = null;
+  rc.blockable = false;
+  rc.blockArmed = false;
+  rc.netHit = false;
+  rc.me.air = false;
+  rc.me.y = RCG.GROUND;
+  rc.me.vy = 0;
+  rc.me.stun = 0;
+  rc.me.dive = 0;
+  rc.me.x = first ? 190 : rnd(170, 250);
+  rc.msg = '';
+  rc.msgT = 0;
+  rc.lastMsg = '';
+  rc.ball.mode = 'idle';
+  rc.ball.shot = null;
+  rc.pend = null;
+  rc.gauge.active = false;
+  rc.gauge.charging = false;
+  rc.phase = 'ready';
+  rc.msg = rcT('준비…', 'Ready…');
+  if (!(await rcSleep(560))) return null;
+  if (rc.server === 'me') return await rcMeServe();
+  return await rcOppServe();
+}
+
+/* --- 내 서브 --- */
+async function rcMeServe() {
+  if (!rcOkState()) return null;
+  rc.phase = 'serve';
+  rc.ball.mode = 'held';
+  rc.trail = [];
+  const d = rcDefer();
+  rc.pend = d;
+  rc.gauge = { active: true, charging: false, c: 0 };
+  rc.msg = rcT('누르고 있다가 초록 구간에서 놓으세요', 'Hold, then release in the green zone');
+  rc.msgT = 4.5;
+  const auto = rcSleep(7000).then(ok => (ok ? 0.36 : null));
+  const c0 = await Promise.race([d.p, auto]);
+  rc.gauge.active = false;
+  rc.gauge.charging = false;
+  rc.pend = null;
+  if (!rcOkState() || c0 == null) return null;
+  const c = typeof c0 === 'number' ? c0 : 0.36;
+  const q = rcServeQuality(c);
+  const from = { x: rc.me.x + 18, y: rc.me.y - 118 };
+  const fault = q < 0.24;
+  if (fault) {
+    rc.stats.fault++;
+    const net = Math.random() < 0.55;
+    const to = net ? { x: RCG.NET_X + 4, y: RCG.NET_TOP + 44 } : { x: 838, y: RCG.GROUND - 26 };
+    rc.phase = 'flight';
+    const sh = rcLaunch(from, to, net ? 40 : 30, 0.8, 'serve');
+    await sh.p;
+    if (!rcOkState()) return null;
+    rc.lastMsg = net ? rcT('서브 네트 · 실점', 'Serve into the net') : rcT('서브 아웃 · 실점', 'Serve out');
+    return 'opp';
+  }
+  const pAce = clamp(0.02 + q * 0.17 - (rc.oppRating - 70) * 0.0022, 0.01, 0.21);
+  const ace = Math.random() < pAce;
+  const landX = clamp(520 + q * 170 + rnd(-30, 30), 452, 742);
+  const to = { x: landX, y: ace ? RCG.GROUND - RCG.BALL_R : RCG.GROUND - 74 };
+  rc.phase = 'flight';
+  const sh = rcLaunch(from, to, 100 + q * 16, 0.95 + (1 - q) * 0.4, 'serve');
+  if (ace) { rc.msg = rcT('서브 에이스!', 'Service ace!'); rc.msgT = 1.2; }
+  await sh.p;
+  if (!rcOkState()) return null;
+  if (rc.netHit) { rc.netHit = false; rc.lastMsg = rcT('서브 네트 · 실점', 'Serve into the net'); return 'opp'; }
+  if (ace) {
+    rc.stats.ace++;
+    rc.msg = rcT('서브 에이스!', 'Service ace!');
+    rc.msgT = 1.4;
+    rc.lastMsg = rcT('서브 에이스!', 'Service ace!');
+    if (!(await rcSleep(500))) return null;
+    return 'me';
+  }
+  return await rcOppPossession({ x: landX, y: RCG.GROUND - 74 }, q);
+}
+
+/* --- 상대 서브 --- */
+async function rcOppServe() {
+  if (!rcOkState()) return null;
+  rc.msg = rcT('상대 서브 · 리시브 준비', 'Their serve — get ready');
+  rc.msgT = 1.2;
+  const from = { x: 664, y: 292 };
+  const landX = rnd(112, 352);
+  if (!(await rcSleep(380))) return null;
+  return await rcDefendIncoming({
+    from: from, to: { x: landX, y: RCG.GROUND - 8 },
+    arc: 112, dur: 1.12, blockable: false, type: 'serve', power: 0.30
+  });
+}
+
+/* 상대 공격/서브 수비 */
+async function rcDefendIncoming(opt) {
+  if (!rcOkState()) return null;
+  const d0 = rcDefer();
+  rc.pend = d0;
+  rc.phase = 'defend';
+  rc.blockable = !!opt.blockable;
+  rc.digFailP = Number(opt.power) || 0;
+  rc.land = (opt.to.x > RCG.L_BASE && opt.to.x < RCG.R_BASE) ? { x: opt.to.x } : null;
+  rc.msg = opt.type === 'serve'
+    ? rcT('리시브!', 'Dig!')
+    : (opt.blockable ? rcT('블로킹 또는 리시브!', 'Block or dig!') : rcT('수비!', 'Defend!'));
+  rc.msgT = 0.9;
+  const sh = rcLaunch(opt.from, opt.to, opt.arc, opt.dur, opt.type);
+  const res = await Promise.race([d0.p, sh.p.then(() => ({ type: 'land' }))]);
+  rc.pend = null;
+  rc.land = null;
+  rc.blockable = false;
+  rc.blockArmed = false;
+  if (!rcOkState()) return null;
+  if (!res) return 'opp';
+  if (res.type === 'net') {
+    rc.msg = rcT('상대 공격이 네트에 걸렸습니다', 'Their attack hit the net');
+    rc.msgT = 1.3;
+    rc.lastMsg = rcT('상대 범실 · 득점', 'Their error — point!');
+    if (!(await rcSleep(420))) return null;
+    return 'me';
+  }
+  if (res.type === 'land') {
+    if (opt.miss) {
+      rc.msg = rcT('상대 공격 아웃!', 'Their attack is out!');
+      rc.lastMsg = rcT('상대 아웃 · 득점', 'Out — point!');
+      rc.msgT = 1.2;
+      if (!(await rcSleep(320))) return null;
+      return 'me';
+    }
+    rc.msg = rcT('수비 실패', 'Could not defend');
+    return 'opp';
+  }
+  if (res.type === 'block') return await rcBlockResolve(res.q);
+  if (res.type === 'digfail') {
+    rc.msg = rcT('손에 맞고 떨어졌습니다', 'Touched but dropped');
+    rc.msgT = 1.3;
+    if (rc.ball.mode === 'idle') {
+      rc.ball.y = RCG.GROUND - 120;
+      rc.ball.mode = 'drop';
+      rc.ball.vy = 120;
+      rc.ball.vx = 30;
+    }
+    if (!(await rcSleep(420))) return null;
+    return 'opp';
+  }
+  if (res.type === 'dig') {
+    rc.stats.dig++;
+    rc.digQ = clamp(res.q, 0.2, 1);
+    rc.msg = res.q > 0.72 ? rcT('좋은 리시브!', 'Great dig!') : rcT('리시브 연결!', 'Dig up!');
+    rc.msgT = 1.0;
+    return await rcMePossession(rc.digQ, { x: rc.ball.x, y: rc.ball.y });
+  }
+  return 'opp';
+}
+
+async function rcBlockResolve(q) {
+  const d = rcDerive();
+  const pWin = clamp(0.16 + d.block * 0.0042 + q * 0.30 - (rc.oppRating - 70) * 0.003, 0.05, 0.72);
+  if (Math.random() < pWin) {
+    rc.stats.block++;
+    rc.msg = rcT('블로킹 셧아웃!', 'Stuff block!');
+    rc.msgT = 1.4;
+    rc.trail = [];
+    const sh = rcLaunch(
+      { x: RCG.NET_X + 18, y: RCG.NET_TOP + 20 },
+      { x: RCG.NET_X + 92, y: RCG.GROUND - RCG.BALL_R },
+      0, 0.42, 'blocked'
+    );
+    await sh.p;
+    if (!rcOkState()) return null;
+    rc.lastMsg = rcT('블로킹 셧아웃!', 'Stuff block!');
+    if (!(await rcSleep(420))) return null;
+    return 'me';
+  }
+  rc.msg = rcT('블로킹 터치 · 공이 살아났습니다', 'Block touch — ball stays live');
+  rc.msgT = 1.4;
+  if (!(await rcSleep(260))) return null;
+  const landX = clamp(rc.me.x + rnd(-80, 80), 92, 368);
+  return await rcDefendIncoming({
+    from: { x: RCG.NET_X - 12, y: RCG.NET_TOP + 26 },
+    to: { x: landX, y: RCG.GROUND - 8 },
+    arc: 44, dur: 0.9, blockable: false, type: 'dig', power: 0.12
+  });
+}
+
+/* 상대 진영 랠리 → 상대 공격 */
+async function rcOppPossession(fromPt, quality) {
+  if (!rcOkState()) return null;
+  rc.phase = 'flight';
+  rc.msg = rcT('상대 리시브 → 세터', 'They dig and set');
+  rc.msgT = 0.8;
+  let sh = rcLaunch(fromPt, { x: 468, y: 244 }, 56, 0.4, 'dig');
+  await sh.p;
+  if (!rcOkState()) return null;
+  sh = rcLaunch({ x: 468, y: 244 }, { x: 470, y: 200 }, 30, 0.3, 'set');
+  await sh.p;
+  if (!rcOkState()) return null;
+  return await rcOppAttack(quality);
+}
+
+async function rcOppAttack(quality) {
+  if (!rcOkState()) return null;
+  const q = clamp(quality || 0.5, 0.15, 1);
+  /* 서 있는 쪽 반대 코트로 흔들어 놓는다 */
+  const away = rc.me.x < 235 ? rnd(252, 372) : rnd(92, 206);
+  const landX = clamp(Math.random() < 0.6 ? away : rnd(96, 372), 92, 372);
+  const blockable = Math.random() < 0.66;
+  const from = { x: RCG.NET_X + 58, y: 214 };
+  const miss = Math.random() < 0.07;
+  rc.msg = rcT('상대 스파이크!', 'Their spike!');
+  rc.msgT = 1.0;
+  return await rcDefendIncoming({
+    from: from, to: { x: miss ? 790 : landX, y: miss ? RCG.GROUND - 10 : RCG.GROUND - 8 },
+    arc: 30, dur: 0.86 + (1 - q) * 0.14, blockable: blockable, type: 'attack',
+    miss: miss,
+    power: 0.35 + q * 0.45 + (rc.oppRating - 70) * 0.006
+  });
+}
+
+/* 내 진영 랠리 — 디그 후 세터 연결 */
+async function rcMePossession(digQ, fromPt) {
+  if (!rcOkState()) return null;
+  const from = fromPt || { x: rc.ball.x, y: rc.ball.y };
+  rc.phase = 'dig';
+  rc.msg = rcT('세터에게 연결', 'To the setter');
+  rc.msgT = 0.7;
+  const sh = rcLaunch(from, { x: 314, y: 240 }, 66, 0.48, 'dig');
+  await sh.p;
+  if (!rcOkState()) return null;
+  if (G && G.pos === 'S') return await rcSetterIsMe(digQ);
+  if (G && G.pos === 'L') return await rcMateAttack(digQ);
+  return await rcMeAttack(digQ);
+}
+
+/* 리베로·세터가 아닐 때: 내가 공격 */
+async function rcMeAttack(digQ) {
+  if (!rcOkState()) return null;
+  const attackX = clamp(RCG.NET_X - 34 - (1 - digQ) * 44, RCG.NET_X - 88, RCG.NET_X - 26);
+  const apexY = 152 + (1 - digQ) * 20;
+  rc.phase = 'toss';
+  rc.msg = rcT('세터 토스 · 점프 준비!', 'Setter toss — get ready!');
+  rc.msgT = 1.1;
+  const sh = rcLaunch({ x: 314, y: 240 }, { x: attackX, y: apexY }, 62, 0.5, 'set');
+  await sh.p;
+  if (!rcOkState()) return null;
+  rc.ball.mode = 'drop';
+  rc.ball.vx = 6;
+  rc.ball.vy = 6;
+  rc.trail = [];
+  rc.phase = 'attack';
+  rc.msg = rcT('지금 점프!', 'Jump now!');
+  rc.msgT = 1.0;
+  const d0 = rcDefer();
+  rc.pend = d0;
+  const res = await d0.p;
+  rc.pend = null;
+  if (!rcOkState() || !res) return null;
+  if (res.type === 'floor') {
+    rc.msg = rcT('공을 놓쳤습니다', 'Ball dropped');
+    return 'opp';
+  }
+  if (res.type === 'low') {
+    rc.msg = rcT('낮은 공 · 프리볼로 넘겼습니다', 'Low ball — sent it over');
+    rc.msgT = 1.1;
+    rc.phase = 'flight';
+    const lx = clamp(560 + rnd(-40, 90), 500, 730);
+    const sh = rcLaunch({ x: rc.me.x + 14, y: RCG.NET_TOP + 20 }, { x: lx, y: RCG.GROUND - 74 }, 70, 0.85, 'dig');
+    await sh.p;
+    if (!rcOkState()) return null;
+    return await rcOppPossession({ x: lx, y: RCG.GROUND - 74 }, 0.45);
+  }
+  if (res.type !== 'hit') return 'opp';
+
+  const d = rcDerive();
+  const hq = clamp(res.q, 0, 1);
+  const tip = !!res.tip;
+  const power = clamp((d.spike / 100) * 0.78 + hq * 0.5, 0, 1.45) * (0.74 + digQ * 0.26);
+  const pBlock = clamp(0.27 + (rc.oppRating - 70) * 0.008 - hq * 0.20 - (tip ? 0.17 : 0) - (d.spike - 50) * 0.002, 0.04, 0.52);
+  const pDigOut = clamp(0.66 - (d.spike - 50) * 0.0044 - hq * 0.28 + (tip ? 0.10 : 0) + (rc.oppRating - 70) * 0.004, 0.12, 0.72);
+  const roll = Math.random();
+  const contact = { x: Math.min(rc.me.x + 14, RCG.NET_X - 14), y: rc.ball.y };
+  rc.phase = 'flight';
+  rc.msg = tip ? rcT('페인트!', 'Tip!') : rcT('스파이크!', 'Spike!');
+  rc.msgT = 0.9;
+
+  if (roll < pBlock) {
+    /* 상대 블로킹에 막힘 — 우리 코트로 떨어짐 */
+    rc.msg = rcT('블로킹에 막혔습니다', 'Blocked');
+    rc.msgT = 1.3;
+    const sh2 = rcLaunch(contact, { x: clamp(rc.me.x - rnd(10, 60), 80, 372), y: RCG.GROUND - 8 }, 18, 0.62, 'blocked');
+    await sh2.p;
+    if (!rcOkState()) return null;
+    rc.lastMsg = rcT('블로킹에 막혔습니다', 'Blocked');
+    return 'opp';
+  }
+  const landX = tip
+    ? clamp(470 + rnd(0, 80), 452, 560)
+    : clamp(690 + rnd(-40, 60) + (hq - 0.5) * 60, 520, 744);
+  if (roll < pBlock + pDigOut) {
+    /* 상대 디그 → 다시 랠리 */
+    const sh2 = rcLaunch(contact, { x: landX, y: RCG.GROUND - 72 }, tip ? 46 : 22, tip ? 0.62 : 0.42, tip ? 'tip' : 'attack');
+    await sh2.p;
+    if (!rcOkState()) return null;
+    if (rc.netHit) { rc.netHit = false; rc.lastMsg = rcT('네트 · 실점', 'Into the net'); return 'opp'; }
+    rc.msg = rcT('상대가 살려냈습니다!', 'They dug it!');
+    rc.msgT = 1.1;
+    if (!(await rcSleep(240))) return null;
+    return await rcOppPossession({ x: landX, y: RCG.GROUND - 72 }, hq);
+  }
+  /* 결정타 */
+  if (tip) rc.stats.tip++; else rc.stats.kill++;
+  const sh3 = rcLaunch(contact, { x: landX, y: RCG.GROUND - RCG.BALL_R }, tip ? 40 : 10, tip ? 0.55 : 0.36, tip ? 'tip' : 'attack');
+  await sh3.p;
+  if (!rcOkState()) return null;
+  if (rc.netHit) { rc.netHit = false; rc.lastMsg = rcT('네트 · 실점', 'Into the net'); return 'opp'; }
+  rc.lastMsg = tip ? rcT('페인트 성공!', 'Tip kills!') : rcT('스파이크 성공!', 'Spike kills!');
+  rc.msg = rc.lastMsg;
+  rc.msgT = 1.2;
+  if (!(await rcSleep(380))) return null;
+  return 'me';
+}
+
+/* 세터 포지션: 내가 직접 토스 */
+async function rcSetterIsMe(digQ) {
+  if (!rcOkState()) return null;
+  rc.phase = 'set';
+  const d = rcDefer();
+  rc.pend = d;
+  rc.gauge = { active: true, charging: false, c: 0 };
+  rc.msg = rcT('토스 타이밍! 초록 구간에서 놓기', 'Set timing — release in the green zone');
+  rc.msgT = 3;
+  const auto = rcSleep(6000).then(ok => (ok ? 0.4 : null));
+  const c0 = await Promise.race([d.p, auto]);
+  rc.gauge.active = false;
+  rc.gauge.charging = false;
+  rc.pend = null;
+  if (!rcOkState() || c0 == null) return null;
+  const c = typeof c0 === 'number' ? c0 : 0.4;
+  const half = 0.12 + rcDerive().serve * 0.0014;
+  const q = clamp(1 - Math.abs(c - RCG.SWEET) / (half * 1.5), 0.15, 1);
+  rc.digQ = clamp(q, 0.2, 1);
+  /* 내 토스 → 동료 공격수 */
+  const attackX = clamp(RCG.NET_X - 34 - (1 - q) * 40, RCG.NET_X - 84, RCG.NET_X - 26);
+  rc.phase = 'dig';
+  const sh = rcLaunch({ x: 314, y: 240 }, { x: attackX, y: 178 + (1 - q) * 20 }, 62, 0.5, 'set');
+  await sh.p;
+  if (!rcOkState()) return null;
+  rc.msg = rcT('토스 → 공격수!', 'Set → attacker!');
+  rc.msgT = 0.9;
+  if (!(await rcSleep(380))) return null;
+  return await rcMateAttack(clamp(q, 0.25, 1));
+}
+
+/* 리베로: 동료가 공격 */
+async function rcMateAttack(digQ) {
+  if (!rcOkState()) return null;
+  const d = rcDerive();
+  const teamR = (G && G.team && G.team.rating) || 72;
+  const pKill = clamp(0.30 + (teamR - 70) * 0.006 + (digQ - 0.5) * 0.22 - (rc.oppRating - 70) * 0.004, 0.14, 0.66);
+  rc.phase = 'flight';
+  rc.msg = rcT('세터의 토스 → 동료 공격', 'Setter feeds a teammate');
+  rc.msgT = 1.1;
+  if (!(await rcSleep(560))) return null;
+  const landX = clamp(560 + rnd(-40, 120), 500, 738);
+  const sh = rcLaunch({ x: RCG.NET_X + 46, y: 236 }, { x: landX, y: RCG.GROUND - 72 }, 20, 0.5, 'attack');
+  await sh.p;
+  if (!rcOkState()) return null;
+  if (rc.netHit) { rc.netHit = false; rc.lastMsg = rcT('동료 공격 네트 · 실점', 'Teammate hits the net'); return 'opp'; }
+  if (Math.random() < pKill) {
+    rc.msg = rcT('동료 공격 성공!', 'Teammate scores!');
+    rc.lastMsg = rc.msg;
+    rc.msgT = 1.3;
+    if (!(await rcSleep(420))) return null;
+    return 'me';
+  }
+  rc.msg = rcT('상대가 살려냈습니다', 'They dug it');
+  rc.msgT = 1.0;
+  if (!(await rcSleep(300))) return null;
+  return await rcOppPossession({ x: landX, y: RCG.GROUND - 72 }, clamp(digQ * 0.8, 0.2, 1));
+}
+
+/* -------------------------------------------------------------- 결과/종료 -- */
+function rcFinish() {
+  if (!rcOkState()) return;
+  rc.phase = 'over';
+  const win = rc.scoreMe > rc.scoreOpp;
+  const el = rc.el;
+  const over = document.createElement('div');
+  over.className = 'rc-over';
+  const st = rc.stats;
+  over.innerHTML =
+    '<div class="rc-obox">' +
+      '<div class="rc-otag">' + (rc.mode === 'clutch' ? rcT('승부처', 'Clutch') : rcT('연습 경기', 'Practice')) + '</div>' +
+      '<div class="rc-otitle ' + (win ? 'win' : 'lose') + '">' + (win ? rcT('승리!', 'Victory!') : rcT('패배', 'Defeat')) + '</div>' +
+      '<div class="rc-osc"><b>' + rc.scoreMe + '</b> : <b>' + rc.scoreOpp + '</b></div>' +
+      '<div class="rc-osub">' + esc((G && G.name) || '') + ' · ' + esc(rc.oppName) + '</div>' +
+      '<div class="rc-ostats">' +
+        '<span>' + rcT('서브 에이스', 'Aces') + ' <b>' + st.ace + '</b></span>' +
+        '<span>' + rcT('스파이크', 'Spikes') + ' <b>' + st.kill + '</b></span>' +
+        '<span>' + rcT('페인트', 'Tips') + ' <b>' + st.tip + '</b></span>' +
+        '<span>' + rcT('블로킹', 'Blocks') + ' <b>' + st.block + '</b></span>' +
+        '<span>' + rcT('디그', 'Digs') + ' <b>' + st.dig + '</b></span>' +
+        '<span>' + rcT('범실', 'Errors') + ' <b>' + st.fault + '</b></span>' +
+      '</div>' +
+      '<div class="rc-obtns">' +
+        (rc.mode === 'hub' ? '<button type="button" class="rc-again" id="rc-again">' + rcT('다시 하기', 'Play again') + '</button>' : '') +
+        '<button type="button" class="rc-done" id="rc-done">' + rcT('닫기', 'Close') + '</button>' +
+      '</div>' +
+    '</div>';
+  el.appendChild(over);
+  const again = over.querySelector('#rc-again');
+  if (again) again.onclick = () => rcClose({ win: win, again: true });
+  over.querySelector('#rc-done').onclick = () => rcClose({ win: win, again: false });
+}
+
+function rcClose(result) {
+  if (!rc) return;
+  const r = result || {};
+  const state = rc;
+  state.closed = true;
+  if (state.raf) cancelAnimationFrame(state.raf);
+  state.timers.forEach(t => clearTimeout(t));
+  state.timers.clear();
+  document.removeEventListener('keydown', rcKeyHandlers.down);
+  document.removeEventListener('keyup', rcKeyHandlers.up);
+  window.removeEventListener('resize', rcSize);
+  try { document.documentElement.style.overflow = ''; } catch (e) { /* noop */ }
+  if (state.el && state.el.parentNode) state.el.parentNode.removeChild(state.el);
+  if (typeof window !== 'undefined' && window.__vbRc) {
+    try { delete window.__vbRc; } catch (e) { window.__vbRc = null; }
+  }
+  rc = null;
+  if (state.pend && !state.pend.isDone()) state.pend.resolve(null);
+  if (state.done) state.done({ win: r.win == null ? null : !!r.win, again: !!r.again, closed: !!r.closed });
+}
+
+/* ------------------------------------------------------------- 진입 경로 -- */
+/* 허브: 언제든 바로 켜는 연습 단판 */
+async function openRealCourtHub() {
+  if (UI.busy) return;
+  UI.busy = true;
+  let out = null;
+  try {
+    out = await rcOpen({ mode: 'hub' });
+  } finally {
+    UI.busy = false;
+  }
+  if (!out) return;
+  if (out.again) { openRealCourtHub(); return; }
+  if (out.win != null) {
+    toast(out.win
+      ? rcT('🏐 리얼 코트 랠리 승리! 감각이 살아 있네요', '🏐 Real Court Rally won!')
+      : rcT('🏐 리얼 코트 랠리 패배 · 다시 도전해 보세요', '🏐 Real Court Rally lost — try again'));
   }
 }
 
