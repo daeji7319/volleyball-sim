@@ -6388,9 +6388,18 @@ function playPosMiniGame(opts) {
   });
 }
 
+/* 미니게임이 읽는 능력치 — 세이브에 값이 없거나 깨져 있어도 50으로 안전하게 떨어진다
+   (예전에 세터 타이밍이 없는 'toss' 스탯을 읽어 초록 구간이 NaN 이 되며 사라졌다) */
+function mgStat(v) {
+  const n = Number(v);
+  return isFinite(n) ? clamp(n, 1, 100) : 50;
+}
+
 function runTimingRound(stage, fb, idx) {
   return new Promise(res => {
-    const statVal = G.pos === 'S' ? G.stats.toss : Math.max(G.stats.spike || 50, G.stats.serve || 50);
+    /* 세터에게는 전용 '토스' 스탯이 없다 — 토스 정밀도를 올리는 멘탈·리시브를 기준으로 쓴다 */
+    const statVal = G.pos === 'S' ? Math.max(mgStat(G.stats.mental), mgStat(G.stats.receive))
+      : Math.max(mgStat(G.stats.spike), mgStat(G.stats.serve));
     const perfW = clamp(12 + (statVal - 50) * 0.14, 10, 22);
     const goodW = clamp(perfW + 20, 28, 44);
     const center = rnd(34, 66);
@@ -6448,7 +6457,7 @@ function runDigRound(stage, fb, idx) {
   return new Promise(res => {
     const names = ['좌측 코스', '중앙 코스', '우측 코스'];
     const target = rnd(0, 2);
-    const rcv = G.stats.receive || 50;
+    const rcv = mgStat(G.stats.receive);
     const limitMs = clamp(1280 + (rcv - 50) * 8 - idx * 90, 920, 1650);
 
     stage.innerHTML =
@@ -6526,7 +6535,7 @@ function runBlockRound(stage, fb, idx) {
   return new Promise(res => {
     const names = ['오픈 (좌)', '속공 (중)', '백어택 (우)'];
     const target = rnd(0, 2);
-    const readStat = Math.max(G.stats.block || 50, G.stats.mental || 50);
+    const readStat = Math.max(mgStat(G.stats.block), mgStat(G.stats.mental));
     const clearCue = Math.random() < clamp(0.45 + (readStat - 50) * 0.008, 0.35, 0.85);
     const cues = [
       '상대 세터가 왼쪽 안테나 쪽을 슬쩍 봅니다...',
