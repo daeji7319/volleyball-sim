@@ -5031,6 +5031,25 @@ function bindDischarge() {
 }
 
 /* -------------------------------- trade ----------------------------------- */
+/* 트레이드 뒤 연봉 — 리그 통화 단위에 맞춰 반올림하고 하한을 둔다.
+   원화(V-리그)는 100만원 단위·최소 1,600만원, 해외 리그는 1000 단위·해당 리그 하한 연봉의 40%. */
+function tradeSalary(ratio, LG) {
+  if (LG) {
+    const base = Number(G.salary) || LG.sal[0];
+    const floor = Math.max(1000, Math.round(LG.sal[0] * 0.4));
+    return Math.max(floor, Math.round(base * ratio / 1000) * 1000);
+  }
+  return Math.max(16000000, Math.round((G.salary || 30000000) * ratio / 1000000) * 1000000);
+}
+/* 트레이드 화면·결과의 연봉 표기 — 해외 리그는 통화 기호와 원화 환산을 함께 보여 준다 */
+function tradePayText(salary, cur, leagueKey) {
+  const L = (leagueKey && LEAGUES[leagueKey]) ? LEAGUES[leagueKey] : null;
+  if (!L || !cur || cur === 'KRW') return wonText(salary || 0);
+  const s = salary >= 1e6
+    ? (salary / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'
+    : Math.round((salary || 0) / 1e3) + 'K';
+  return L.sym + s + ' <span style="font-size:11.5px;color:var(--dim);font-weight:500">(약 ' + wonText(Math.round((salary || 0) * L.rate)) + ')</span>';
+}
 function tradeReason(team) {
   const ov = overall();
   if (team.rating > G.team.rating + 3) return '상위권 경쟁력을 위해 즉시 전력감을 원합니다.';
@@ -5041,35 +5060,44 @@ function tradeReason(team) {
 
 function maybeTradeOffer(perf) {
   if (G.pending.some(p => p.type === 'trade')) return;
-  if (isSemi() || isOverseas() || curNat().code !== 'KR') return;   // 국내 V-리그 구단끼리의 트레이드
+  /* 국내 V-리그는 내국인 선수끼리만 구단 간 트레이드가 성사된다.
+     (V-리그 외국인·아시아쿼터 선수는 KOVO 규정상 시즌 중 타 구단 이적 불가)
+     해외 리그 소속이면 같은 리그 안에서 타 구단이 영입을 제안할 수 있다. */
+  if (isSemi() || (!isOverseas() && curNat().code !== 'KR')) return;
   const ov = overall();
   if (ov < 60) return;
+  const LG = isOverseas() ? leagueOf() : null;
+  if (isOverseas() && !LG) return;   // 리그 정보가 없는 옛 세이브 — 상대 구단을 고를 수 없다
   const p = clamp(0.06 + (ov - 60) / 130 + clamp(perf, 0, 1) * 0.2, 0, 0.55);
   if (Math.random() > p) return;
-  const pool = poolOf('pro').filter(t => t.name !== G.team.name && t.short !== G.team.short);
+  const src = LG ? leagueTeamsOf(LG) : poolOf('pro');
+  const pool = src.filter(t => t.name !== G.team.name && t.short !== G.team.short);
   if (!pool.length) return;
   const ranked = pool.slice().sort((a, b) => a.rating - b.rating);
   const cands = ranked.filter(t => t.rating >= G.team.rating - 4);
   const t = pick(cands.length ? cands : ranked);
-  pushPending({ type: 'trade', data: { team: t, reason: tradeReason(t), leagueKey: 'KR' } });
+  pushPending({ type: 'trade', data: { team: t, reason: tradeReason(t), leagueKey: LG ? LG.key : 'KR' } });
 }
 
 function tradeHTML(ev) {
   const d = ev.data;
   const t = d.team;
+  const LG = (d.leagueKey && LEAGUES[d.leagueKey]) ? LEAGUES[d.leagueKey] : null;
   const raise = Math.round(clamp(1.02 + (t.rating - G.team.rating) * 0.01 + (G.lastPerf || 0) * 0.06, 1, 1.25) * 100) / 100;
-  const after = Math.max(16000000, Math.round((G.salary || 30000000) * raise / 1000000) * 1000000);
+  const after = tradeSalary(raise, LG);
+  const lgLabel = LG ? leagueNameOf(LG) : proLeagueName();
+  const lgKey = LG ? LG.key : 'KR';
   return '<div class="evscreen">' +
-    '<div class="evhead"><div class="evkick">' + seasonYear() + ' 트레이드</div>' +
+    '<div class="evhead"><div class="evkick">' + seasonYear() + ' 트레이드' + (LG ? ' · ' + esc(LG.country) : '') + '</div>' +
     '<h2>트레이드 <em>제안</em></h2>' +
-    '<p>다른 구단이 당신을 지목했습니다.</p></div>' +
+    '<p>' + (LG ? '같은 리그의 다른 구단이' : '다른 구단이') + ' 당신을 지목했습니다.</p></div>' +
     '<div class="offer">' +
-    '<div class="oh"><div class="ol"><span class="lg">' + esc(proLeagueName()) + '</span>트레이드 제안</div>' +
+    '<div class="oh"><div class="ol"><span class="lg">' + esc(lgLabel) + '</span>트레이드 제안</div>' +
     '<div class="ot">' + esc(t.name) + '</div></div>' +
     '<div class="ob">' +
     '<div class="orow"><span>제안 이유</span><b style="font-size:13.5px;font-weight:600">' + esc(d.reason) + '</b></div>' +
     '<div class="orow"><span>팀 레이팅</span><b>' + G.team.rating + ' → ' + t.rating + '</b></div>' +
-    '<div class="orow"><span>연봉</span><b style="color:var(--amber)">' + wonText(G.salary || 0) + ' → ' + wonText(after) + '</b></div>' +
+    '<div class="orow"><span>연봉</span><b style="color:var(--amber)">' + tradePayText(G.salary || 0, G.cur, G.team.leagueKey) + ' → ' + tradePayText(after, LG ? LG.cur : 'KRW', lgKey) + '</b></div>' +
     '</div></div>' +
     '<div class="hint" style="margin-top:14px">수락하면 즉시 새 구단 소속이 되고,<br>거절하면 현 소속을 유지합니다.</div>' +
     '<div id="trbtn" style="margin-top:18px"></div></div>';
@@ -5078,12 +5106,17 @@ function tradeHTML(ev) {
 function bindTrade(ev) {
   const d = ev.data;
   const t = d.team;
+  const LG = (d.leagueKey && LEAGUES[d.leagueKey]) ? LEAGUES[d.leagueKey] : null;
   const raise = clamp(1.02 + (t.rating - G.team.rating) * 0.01 + (G.lastPerf || 0) * 0.06, 1, 1.25);
   const holder = $('#trbtn');
   holder.innerHTML = '<button class="btn" id="tracc">트레이드 수락</button><button class="btn ghost" id="trno">거절</button>';
   $('#tracc').onclick = () => {
-    G.team = { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'KR', league: proLeagueName() };
-    G.salary = Math.max(16000000, Math.round((G.salary || 30000000) * raise / 1000000) * 1000000);
+    /* 같은 리그 안의 이적 — 리그·국가·통화를 그대로 유지한다 */
+    G.team = LG
+      ? { name: t.name, short: t.short, rating: t.rating, country: LG.country, leagueKey: LG.key, league: leagueNameOf(LG) }
+      : { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'KR', league: proLeagueName() };
+    G.salary = tradeSalary(raise, LG);
+    if (LG) G.cur = LG.cur;
     G.contractYears = Math.max(G.contractYears || 0, 2);
     G.popularity = clamp(G.popularity + 2, 0, 100);
     G.pending.shift();
@@ -5104,7 +5137,10 @@ function bindTrade(ev) {
 function doTradeRequest() {
   const ov = overall();
   const perf = clamp(G.lastPerf || 0, 0, 1);
-  const pool = poolOf('pro').filter(t => t.name !== G.team.name && t.short !== G.team.short);
+  /* 해외 리그는 같은 리그 안에서만 트레이드된다 — 이적해도 리그·국가·통화가 그대로다 */
+  const LG = isOverseas() ? leagueOf() : null;
+  const src = LG ? leagueTeamsOf(LG) : poolOf('pro');
+  const pool = (isOverseas() && !LG) ? [] : src.filter(t => t.name !== G.team.name && t.short !== G.team.short);
   G.season.prep.trade = (G.season.prep.trade || 0) + 1;
   if (!pool.length) {
     showResultSheet({ title: '트레이드 요청', sub: '이적할 상대 구단이 없습니다.', rows: '' }).then(finishAction);
@@ -5112,11 +5148,15 @@ function doTradeRequest() {
   }
   const chance = clamp(0.16 + (ov - 62) / 70 + perf * 0.3, 0.05, 0.9);
   if (Math.random() < chance) {
+    /* 오버롤이 비슷한 상위 2~3개 후보 중에서 고른다 — 해외 리그는 구단이 많아 선택 폭이 넓다 */
     const ranked = pool.slice().sort((a, b) => Math.abs(a.rating - ov) - Math.abs(b.rating - ov));
     const t = ranked[Math.min(rnd(0, 2), ranked.length - 1)];
     const before = G.team.short;
-    G.team = { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'KR', league: proLeagueName() };
-    G.salary = Math.max(16000000, Math.round((G.salary || 30000000) * 0.96 / 1000000) * 1000000);
+    G.team = LG
+      ? { name: t.name, short: t.short, rating: t.rating, country: LG.country, leagueKey: LG.key, league: leagueNameOf(LG) }
+      : { name: t.name, short: t.short, rating: t.rating, country: 'KR', leagueKey: 'KR', league: proLeagueName() };
+    G.salary = tradeSalary(0.96, LG);
+    if (LG) G.cur = LG.cur;
     G.contractYears = Math.max(G.contractYears || 0, 2);
     G.popularity = clamp(G.popularity - 1, 0, 100);
     save();
@@ -5124,7 +5164,8 @@ function doTradeRequest() {
       title: '트레이드 성사',
       sub: '구단 간 협상이 마무리되었습니다.',
       rows: row('소속', before + ' → ' + t.short, 'up') +
-        row('새 연봉', wonText(G.salary), 'gold') + row('계약', G.contractYears + '년')
+        row('새 연봉', tradePayText(G.salary, G.cur, G.team.leagueKey), 'gold') + row('계약', G.contractYears + '년') +
+        (LG ? row('리그', esc(leagueNameOf(LG)) + ' · ' + esc(LG.country)) : '')
     }).then(finishAction);
   } else {
     save();
@@ -5761,9 +5802,9 @@ function hubHTML() {
       '<div class="at">순위표 · 기록</div><div class="as">정규리그 ' + lg.rank + '위 · 개인 기록</div></button>';
   }
 
-  if (G.stage === 'pro' && !ovs && !isSemi() && !poLive) {
+  if (G.stage === 'pro' && !isSemi() && !poLive) {
     actHTML += '<button class="act" data-act="trade"' + ((prep.trade || 0) >= pmax.trade ? ' disabled' : '') + '>' + icon('trend') +
-      '<div class="at">트레이드 요청</div><div class="as">' + ((prep.trade || 0) >= pmax.trade ? '이번 시즌 요청 완료' : '타 구단과 이적 협상 · 1회') + '</div></button>';
+      '<div class="at">트레이드 요청</div><div class="as">' + ((prep.trade || 0) >= pmax.trade ? '이번 시즌 요청 완료' : (ovs && L ? esc(leagueNameOf(L)) + ' 타 구단과 이적 협상 · 1회' : '타 구단과 이적 협상 · 1회')) + '</div></button>';
   }
   if (G.stage === 'pro' || G.assets > 0) {
     actHTML += '<button class="act" data-act="shop">' + icon('trophy') +
