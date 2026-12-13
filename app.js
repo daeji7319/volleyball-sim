@@ -4624,6 +4624,8 @@ function stayOfferChance(ov, perf, age, team) {
   else if (a >= 37) p -= 0.28;
   else if (a >= 35) p -= 0.16;
   else if (a >= 32) p -= 0.05;
+  /* 유망주 — 어린 선수는 기량이 조금 모자라도 구단이 키워 보려 한다 */
+  if (a <= 24 && gap < -1) p += 0.10;
   return clamp(p, 0.01, 0.97);
 }
 function stayOfferWanted(ov, perf, age, team, rnd) {
