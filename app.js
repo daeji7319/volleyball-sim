@@ -4585,6 +4585,56 @@ function kovoResignOffer() {
     tierText: '트라이아웃 면제 · ' + kovoTierText()
   };
 }
+/* 원소속팀 재계약 확률 — 팀 전력 대비 기량·직전 시즌 성적·나이·구단 사정을 함께 본다.
+   팀 전력에 맞고 성적이 무난하면 대부분 재계약하지만, 기량 미달·부진·노장·리빌딩이면 오퍼가 오지 않을 수 있다.
+   (KOVO 국내 구단·해외 리그 원소속팀 모두 같은 기준) */
+function stayOfferChance(ov, perf, age, team) {
+  const rating = (team && team.rating) || 70;
+  const gap = ov - rating;          /* 팀 전력 대비 내 기량 */
+  let p;
+  if (gap >= 5) p = 0.965;
+  else if (gap >= 3) p = 0.95;
+  else if (gap >= 1) p = 0.93;
+  else if (gap > -2) p = 0.90;
+  else if (gap > -3) p = 0.87;
+  else if (gap > -4) p = 0.83;
+  else if (gap > -5) p = 0.72;
+  else if (gap > -6) p = 0.60;
+  else if (gap > -7) p = 0.47;
+  else if (gap > -8) p = 0.36;
+  else if (gap > -9) p = 0.26;
+  else if (gap > -10) p = 0.18;
+  else if (gap > -12) p = 0.10;
+  else p = 0.04;
+  /* 해외 상위 리그 구단은 기량 미달을 더 엄격하게 본다 */
+  if (rating >= 82 && gap < -4) p -= Math.min(0.18, (-gap - 4) * 0.05);
+  /* 직전 시즌 개인 성적 */
+  const pf = clamp(perf || 0, 0, 1);
+  if (pf >= 0.72) p += 0.06;
+  else if (pf >= 0.62) p += 0.035;
+  else if (pf >= 0.45) p += 0;
+  else if (pf >= 0.38) p -= 0.08;
+  else if (pf >= 0.30) p -= 0.22;
+  else if (pf >= 0.22) p -= 0.45;
+  else p -= 0.62;
+  /* 나이 — 노장 정리 */
+  const a = age || 0;
+  if (a <= 27) p += 0.02;
+  else if (a >= 39) p -= 0.42;
+  else if (a >= 37) p -= 0.28;
+  else if (a >= 35) p -= 0.16;
+  else if (a >= 32) p -= 0.05;
+  return clamp(p, 0.01, 0.97);
+}
+function stayOfferWanted(ov, perf, age, team, rnd) {
+  const rand = typeof rnd === 'function' ? rnd : Math.random;
+  const rating = (team && team.rating) || 70;
+  if (rand() >= stayOfferChance(ov, perf, age, team)) return false;
+  /* 구단 리빌딩·포지션 정리 — 무난한 시즌에도 가끔 재계약하지 않는다. 팀 에이스급 활약은 예외 */
+  const ace = clamp(perf || 0, 0, 1) >= 0.68 && ov >= rating - 1;
+  if (!ace && rand() < 0.07) return false;
+  return true;
+}
 function kovoTryoutEntry() {
   const t = kovoTier();
   return {
@@ -4707,7 +4757,7 @@ function faOffers() {
   /* 잔류 — 아직 전력감이면 친정팀도 재계약을 제안한다.
      V-리그 외국인 선수는 우선지명 재계약으로만 잔류할 수 있어 별도로 다룬다. */
   const krForeignStay = foreign && G.team.leagueKey === 'KR';
-  const stay = (ov >= 56 && !krForeignStay)
+  const stay = (!krForeignStay && stayOfferWanted(ov, perf, age, G.team))
     ? ({
       kind: 'stay', team: G.team, leagueLabel: '친정팀 잔류', country: G.team.country || '대한민국', leagueKey: G.team.leagueKey, cur: G.cur || 'KRW',
       salary: (G.cur && G.cur !== 'KRW')
@@ -4735,6 +4785,15 @@ function faHTML(ev) {
   const list = (stay ? [stay] : []).concat(offers);
   const ov = Math.round(overall());
   const foreign = curNat().code !== 'KR';
+  /* V-리그 외국인 선수는 우선지명권 경로로 따로 안내하므로 제외 */
+  const krForeignStay = foreign && G.team && G.team.leagueKey === 'KR';
+  const noStayNote = (!stay && !krForeignStay)
+    ? '<div class="agingbox" style="margin-top:14px">' +
+      (isEN()
+        ? '<b>' + esc(G.team.name) + '</b> did not offer you a new contract in this free agency.'
+        : '<b>원소속팀(' + esc(G.team.name) + ')</b>이 이번 FA에서 재계약 오퍼를 제시하지 않았습니다.') +
+      '</div>'
+    : '';
 
   const cards = list.map((o, i) => {
     const isStay = o.kind === 'stay';
@@ -4765,13 +4824,14 @@ function faHTML(ev) {
     '<div class="k"><div class="kk">나이</div><div class="vv">' + ageText(G.age) + '</div></div>' +
     '<div class="k"><div class="kk">오퍼</div><div class="vv">' + offers.length + '곳</div></div>' +
     '</div>' +
+    noStayNote +
     (list.length
       ? '<div style="margin-top:16px">' + cards + '</div>' +
         '<div class="hint" style="margin-top:6px">원하는 구단을 고르면 즉시 계약이 성립합니다.</div>' +
         (kovoAny
           ? '<div class="hint" style="margin-top:10px">V-리그 외국인 선수는 <b>연봉 상한과 1년 계약</b>이 정해져 있고, <b>KOVO 외국인 트라이아웃·드래프트</b>에서 지명받아야 합니다.<br>지난 시즌 V-리그에서 뛴 선수는 원소속 구단의 <b>우선지명 재계약</b>으로 트라이아웃을 면제받습니다. 지명을 받지 못하면 이번 시즌 V-리그 무대는 없습니다.</div>'
           : '') +
-        (foreign && !stay && offers.length
+        (!stay && offers.length
           ? '<div class="hint" style="margin-top:8px">어느 곳도 고르지 않고 <b>현역에서 물러날 수도</b> 있습니다.</div>' +
             '<div style="margin-top:10px"><button class="btn ghost" id="fretire">현역 은퇴</button></div>'
           : '')
